@@ -1083,6 +1083,35 @@ class BrowserMediaTests(unittest.IsolatedAsyncioTestCase):
             # Os dois cards ficam lado a lado (sem sobreposição horizontal)
             self.assertLessEqual(rects[0]['right'], rects[1]['x'] + 1)
 
+        # Ao ocultar 1 câmera ficando apenas 1 no PIP, a moldura deve abraçar
+        # exatamente a proporção do vídeo (sem barra preta sobrando fora da imagem).
+        self.state.hidden_camera_ids = ['cam-w_a']
+        await self.receiver.wait_for_function("document.querySelectorAll('.stage-cam-wrap').length === 1")
+        await asyncio.sleep(0.3)
+        single = await self.receiver.evaluate('''() => {
+            const col = document.querySelector('.cameras-column');
+            const w = document.querySelector('.stage-cam-wrap');
+            const v = w.querySelector('video');
+            const cr = col.getBoundingClientRect();
+            const wr = w.getBoundingClientRect();
+            const cs = getComputedStyle(col);
+            return {
+                colBg: cs.backgroundColor,
+                colBorderW: parseFloat(cs.borderTopWidth),
+                colW: cr.width,
+                wrapW: wr.width,
+                wrapH: wr.height,
+                vw: v.videoWidth,
+                vh: v.videoHeight,
+            };
+        }''')
+        self.assertIn(single['colBg'], ('rgba(0, 0, 0, 0)', 'transparent'))
+        self.assertEqual(single['colBorderW'], 0.0)
+        self.assertAlmostEqual(single['colW'], single['wrapW'], delta=2,
+                               msg=f'Contêiner PIP não pode sobrar além da moldura da câmera: {single}')
+        self.assertAlmostEqual(single['wrapW'] / single['wrapH'], single['vw'] / single['vh'], delta=0.05,
+                               msg=f'Moldura PIP única deve abraçar a proporção real do vídeo: {single}')
+
     async def test_stage_agrupa_cameras_juntas_a_partir_do_centro(self):
         await self.receiver.set_viewport_size({'width': 1280, 'height': 720})
         await self.open_stage()

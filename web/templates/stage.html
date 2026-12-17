@@ -233,25 +233,29 @@
             border-radius: 0 !important;
             border: none !important;
         }
+        /* No PIP, o contêiner externo é invisível e cada câmera desenha a própria
+           moldura arredondada abraçando exatamente a proporção do vídeo (1 ou N câmeras,
+           sem barra preta sobrando quando uma câmera 4:3 fica sozinha). */
         .preset-pip-bottom-right .cameras-column,
         .preset-pip-top-right .cameras-column {
             position: absolute !important;
             right: 24px !important;
-            width: 380px !important;
-            height: 215px !important;
+            width: auto !important;
+            max-width: calc(100% - 48px) !important;
+            height: auto !important;
+            max-height: 215px !important;
             z-index: 50 !important;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.8), 0 0 15px rgba(56, 189, 248, 0.4) !important;
-            border: 2px solid #38bdf8 !important;
-            border-radius: 12px !important;
-            overflow: hidden !important;
             display: flex !important;
             flex-direction: row !important;
             flex-wrap: nowrap !important;
-            align-items: stretch !important;
+            align-items: center !important;
             justify-content: flex-end !important;
-            gap: 2px !important;
+            gap: 10px !important;
             padding: 0 !important;
-            background: #090d16 !important;
+            background: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+            overflow: visible !important;
         }
         .preset-pip-bottom-right .cameras-column {
             bottom: 24px !important;
@@ -259,33 +263,19 @@
         .preset-pip-top-right .cameras-column {
             top: 24px !important;
         }
-        .preset-pip-bottom-right .cameras-column.pip-multi,
-        .preset-pip-top-right .cameras-column.pip-multi {
-            width: min(740px, calc(100% - 48px)) !important;
-            height: 215px !important;
-            gap: 10px !important;
-            background: transparent !important;
-            border: none !important;
-            box-shadow: none !important;
-            overflow: visible !important;
-        }
-        .preset-pip-bottom-right .stage-cam-wrap,
-        .preset-pip-top-right .stage-cam-wrap {
-            border-radius: 0 !important;
-            border: none !important;
-            flex: 1 1 0 !important;
-            min-width: 0 !important;
-            min-height: 0 !important;
-            width: auto !important;
-            height: 100% !important;
-            margin: 0 !important;
-        }
-        .preset-pip-bottom-right .cameras-column.pip-multi > .stage-cam-wrap,
-        .preset-pip-top-right .cameras-column.pip-multi > .stage-cam-wrap {
+        .preset-pip-bottom-right .cameras-column > .stage-cam-wrap,
+        .preset-pip-top-right .cameras-column > .stage-cam-wrap {
             border-radius: 12px !important;
             border: 2px solid #38bdf8 !important;
-            box-shadow: 0 10px 28px rgba(0,0,0,0.8) !important;
-            background: #090d16 !important;
+            box-shadow: 0 10px 28px rgba(0,0,0,0.8), 0 0 14px rgba(56, 189, 248, 0.35) !important;
+            background: transparent !important;
+            overflow: hidden !important;
+            flex: 0 0 auto !important;
+            height: 215px;
+            width: auto;
+            min-width: 0 !important;
+            min-height: 0 !important;
+            margin: 0 !important;
         }
 
         /* 5. PRESET: SPLIT 50/50 */
@@ -883,7 +873,6 @@
                     }
                     function equalizeStageCameras() {
                         const isPip = (activePreset || '').startsWith('pip') || (container && container.className.includes('preset-pip'));
-                        if (isPip) return;
 
                         let targetRatio = 16 / 9;
                         let targetRatioCss = '16 / 9';
@@ -898,9 +887,6 @@
                             targetRatioCss = '16 / 9';
                         }
 
-                        // No formato 'original' a moldura adota a proporção REAL de cada
-                        // vídeo (pixel-perfect), não um alvo fixo — vale também para itens
-                        // em coluna/linha, que a seção 3 abaixo não alcança.
                         const ratioFor = (el) => {
                             if (camFmt === 'retrato') return '9 / 16';
                             if (camFmt === 'quadrada') return '1 / 1';
@@ -910,6 +896,35 @@
                             const nh = m && (m.videoHeight || m.naturalHeight || 0);
                             return (camFmt === 'original' && nw && nh) ? (nw + ' / ' + nh) : targetRatioCss;
                         };
+
+                        if (isPip) {
+                            const pipCol = container.querySelector('.cameras-column');
+                            if (!pipCol) return;
+                            const items = Array.from(pipCol.querySelectorAll(':scope > .stage-cam-wrap'));
+                            const n = items.length;
+                            if (n === 0) return;
+                            const gap = 10;
+                            const maxTotalW = Math.max(240, Math.min(760, (container.clientWidth || window.innerWidth) - 48));
+                            const pipH = 215;
+                            const ratios = items.map(el => {
+                                const m = el.querySelector('video, img');
+                                const nw = m && (m.videoWidth || m.naturalWidth || 0);
+                                const nh = m && (m.videoHeight || m.naturalHeight || 0);
+                                return (camFmt === 'original' && nw && nh) ? (nw / nh) : targetRatio;
+                            });
+                            const rawWidths = ratios.map(r => pipH * r);
+                            const sumW = rawWidths.reduce((a, b) => a + b, 0) + (n - 1) * gap;
+                            const scale = sumW > maxTotalW ? ((maxTotalW - (n - 1) * gap) / rawWidths.reduce((a, b) => a + b, 0)) : 1;
+                            const finalH = Math.max(80, Math.floor(pipH * scale));
+                            items.forEach((el, idx) => {
+                                const finalW = Math.max(80, Math.floor(finalH * ratios[idx]));
+                                el.style.width = finalW + 'px';
+                                el.style.height = finalH + 'px';
+                                el.style.aspectRatio = ratioFor(el);
+                                el.dataset.camfmt = camFmt;
+                            });
+                            return;
+                        }
 
                         // 1. Câmeras em Coluna (.cameras-column)
                         container.querySelectorAll('.cameras-column').forEach(col => {
