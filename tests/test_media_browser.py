@@ -1056,6 +1056,72 @@ class BrowserMediaTests(unittest.IsolatedAsyncioTestCase):
         frames = await self.receiver.evaluate('savedVideo.getVideoPlaybackQuality().totalVideoFrames')
         await self.receiver.wait_for_function('(n) => savedVideo.getVideoPlaybackQuality().totalVideoFrames > n + 5', arg=frames, timeout=5000)
 
+    async def test_pip_mostra_palestrante_e_libras_lado_a_lado_sem_cortar(self):
+        await self.receiver.set_viewport_size({'width': 1280, 'height': 720})
+        await self.open_stage()
+        for preset in ('pip-bottom-right', 'pip-top-right'):
+            self.state.stage_preset = preset
+            self.state.libras_size = 'equal'
+            await self.receiver.wait_for_function(
+                'p => document.querySelector(".stage-container")?.classList.contains("preset-" + p)',
+                arg=preset,
+            )
+            rects = await self.receiver.locator('.stage-cam-wrap').evaluate_all(
+                '(els) => els.map(el => { const r = el.getBoundingClientRect(); '
+                'return {x: r.left, y: r.top, w: r.width, h: r.height, right: r.right, bottom: r.bottom, '
+                'isLibras: el.classList.contains("is-libras-box")}; })'
+            )
+            self.assertEqual(len(rects), 2, f'{preset} deve exibir palestrante e Libras juntos.')
+            self.assertTrue(any(r['isLibras'] for r in rects), f'{preset} precisa mostrar a câmera de Libras.')
+            for r in rects:
+                self.assertGreater(r['w'], 200, f'Card em {preset} ficou estreito/cortado: {r}')
+                self.assertGreater(r['h'], 150, f'Card em {preset} ficou baixo/cortado: {r}')
+                self.assertLessEqual(r['right'], 1280 + 1)
+                self.assertLessEqual(r['bottom'], 720 + 1)
+                self.assertGreaterEqual(r['x'], 0)
+                self.assertGreaterEqual(r['y'], 0)
+            # Os dois cards ficam lado a lado (sem sobreposição horizontal)
+            self.assertLessEqual(rects[0]['right'], rects[1]['x'] + 1)
+
+    async def test_stage_agrupa_cameras_juntas_a_partir_do_centro(self):
+        await self.receiver.set_viewport_size({'width': 1280, 'height': 720})
+        await self.open_stage()
+        # Em top-bar (linha horizontal): gap entre as 2 câmeras deve ser ~10px (não afastadas nas pontas)
+        self.state.stage_preset = 'top-bar'
+        await self.receiver.wait_for_function("document.querySelector('.preset-top-bar .cameras-row')")
+        await asyncio.sleep(0.3)
+        row_info = await self.receiver.evaluate('''() => {
+            const row = document.querySelector('.preset-top-bar .cameras-row');
+            const rr = row.getBoundingClientRect();
+            const boxes = [...row.querySelectorAll(':scope > .stage-cam-wrap')].map(el => el.getBoundingClientRect());
+            return {
+                gap: boxes[1].left - boxes[0].right,
+                leftMargin: boxes[0].left - rr.left,
+                rightMargin: rr.right - boxes[1].right,
+            };
+        }''')
+        self.assertLessEqual(row_info['gap'], 14, f'Câmeras no top-bar ficaram separadas demais: {row_info}')
+        self.assertAlmostEqual(row_info['leftMargin'], row_info['rightMargin'], delta=4,
+                               msg=f'Grupo de câmeras deve ficar centralizado no top-bar: {row_info}')
+
+        # Em side-by-side (coluna vertical): gap entre as 2 câmeras deve ser ~10px e centralizado na coluna
+        self.state.stage_preset = 'side-by-side'
+        await self.receiver.wait_for_function("document.querySelector('.preset-side-by-side .cameras-column')")
+        await asyncio.sleep(0.3)
+        col_info = await self.receiver.evaluate('''() => {
+            const col = document.querySelector('.preset-side-by-side .cameras-column');
+            const cr = col.getBoundingClientRect();
+            const boxes = [...col.querySelectorAll(':scope > .stage-cam-wrap')].map(el => el.getBoundingClientRect());
+            return {
+                gap: boxes[1].top - boxes[0].bottom,
+                topMargin: boxes[0].top - cr.top,
+                bottomMargin: cr.bottom - boxes[1].bottom,
+            };
+        }''')
+        self.assertLessEqual(col_info['gap'], 14, f'Câmeras no side-by-side ficaram separadas demais: {col_info}')
+        self.assertAlmostEqual(col_info['topMargin'], col_info['bottomMargin'], delta=4,
+                               msg=f'Grupo de câmeras deve ficar centralizado na coluna: {col_info}')
+
     async def test_stage_reconecta_trilha_sem_trocar_identidade(self):
         await self.open_stage()
         await self.producer.evaluate("() => { const a = document.querySelector('[data-user-id=w_a] video'); a.srcObject = new MediaStream([a.srcObject.getVideoTracks()[0].clone()]); }")

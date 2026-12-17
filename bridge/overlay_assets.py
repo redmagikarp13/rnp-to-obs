@@ -203,22 +203,24 @@ CAM_FORMAT_CSS = """
             display: block;
         }
         .stage-cam-wrap[data-camfmt="retrato"], .cam-card[data-camfmt="retrato"] {
-            aspect-ratio: 9 / 16; flex: 0 1 auto; margin: auto; max-width: 100%; max-height: 100%;
+            aspect-ratio: 9 / 16; flex: 0 1 auto; max-width: 100%; max-height: 100%;
         }
         .stage-cam-wrap[data-camfmt="paisagem"], .cam-card[data-camfmt="paisagem"] {
-            aspect-ratio: 16 / 9; flex: 0 1 auto; margin: auto; max-width: 100%; max-height: 100%;
+            aspect-ratio: 16 / 9; flex: 0 1 auto; max-width: 100%; max-height: 100%;
         }
         .stage-cam-wrap[data-camfmt="quadrada"], .cam-card[data-camfmt="quadrada"] {
-            aspect-ratio: 1 / 1; flex: 0 1 auto; margin: auto; max-width: 100%; max-height: 100%;
+            aspect-ratio: 1 / 1; flex: 0 1 auto; max-width: 100%; max-height: 100%;
         }
-        /* Equalização de Câmeras em Coluna e Linha do Palco Composto */
+        /* Equalização de Câmeras em Coluna e Linha do Palco Composto:
+           margin: 0 permite que justify-content: center + gap: 10px agrupem as
+           câmeras juntas a partir do centro, sem espalhar espaços vazios entre elas. */
         .cameras-column .stage-cam-wrap {
             flex: 0 0 auto !important;
             max-width: 100% !important;
             max-height: 100% !important;
             min-height: 0 !important;
             min-width: 0 !important;
-            margin: auto !important;
+            margin: 0 !important;
         }
         .cameras-row .stage-cam-wrap {
             flex: 0 0 auto !important;
@@ -226,11 +228,16 @@ CAM_FORMAT_CSS = """
             max-height: 100% !important;
             min-height: 0 !important;
             min-width: 0 !important;
-            margin: auto !important;
+            margin: 0 !important;
         }
         /* A moldura abraça o conteúdo com precisão pixel-perfect */
-        .stage-cam-wrap, .cam-card, .libras-card {
+        .cam-card, .libras-card {
             margin: auto;
+            max-width: 100%;
+            max-height: 100%;
+        }
+        .stage-cam-wrap {
+            margin: 0;
             max-width: 100%;
             max-height: 100%;
         }
