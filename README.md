@@ -6,10 +6,36 @@ Desenvolvida especialmente para eventos institucionais, aulas magnas e transmiss
 
 ---
 
+## 📸 Telas e Overlays ao Vivo
+
+### 🎭 Palco Composto (`/stage`)
+
+| Lado a Lado (`side-by-side`) | Cabeçalho + Slides (`top-bar`) |
+| :---: | :---: |
+| ![Palco Side-by-Side](docs/screenshots/stage_side_by_side.png) | ![Palco Top-Bar](docs/screenshots/stage_top_bar.png) |
+
+| Divisão 50/50 (`split-50-50`) | Somente Câmeras (`cameras-only`) |
+| :---: | :---: |
+| ![Palco Split 50/50](docs/screenshots/stage_split_50_50.png) | ![Palco Cameras-Only](docs/screenshots/stage_cameras_only.png) |
+
+### 🎛️ Painel de Controle (`/control`) — Temas Broadcast e Ifes
+
+| Tema Broadcast (Escuro Denso) | Tema Ifes (Institucional Claro) |
+| :---: | :---: |
+| ![Painel Broadcast](docs/screenshots/control_broadcast.png) | ![Painel Ifes](docs/screenshots/control_ifes.png) |
+
+### 📺 Tela de Retorno (`/tv`), Grid (`/cameras/grid`) e Enquete (`/poll`)
+
+| Tela de Retorno (`/tv`) | Grid de Câmeras (`/cameras/grid`) | Enquete (`/poll`) |
+| :---: | :---: | :---: |
+| ![Tela de Retorno](docs/screenshots/tv_monitor.png) | ![Grid de Câmeras](docs/screenshots/cameras_grid.png) | ![Overlay de Enquete](docs/screenshots/poll_overlay.png) |
+
+---
+
 ## 🌟 Principais Recursos e Funcionalidades
 
 ### 🎛️ 1. Painel de Controle Integrado (`/control`)
-- **Modo Dock OBS & Janela Desktop Nativa:** Pode ser embutido como Dock no OBS Studio ou executado como aplicativo de desktop independente via `pywebview` (com fallback para Microsoft Edge / Google Chrome em modo `--app`).
+- **Modo Dock OBS ou Navegador Padrão + Bandeja do Windows:** Pode ser embutido como Dock Personalizado no OBS Studio ou aberto no navegador comum com ícone leve na bandeja do Windows (duplo clique abre o painel; clique direito acessa `/control`, `/tv`, copiar `/stage` e *Parar Servidor e Sair*).
 - **Conexão em 1 Clique:** Entrada automatizada na sala da RNP WebConf com bypass anti-inatividade autônomo (mantém a sessão ativa sem desconexões).
 - **Integração YouTube Live:** Vinculação simultânea com qualquer transmissão ao vivo do YouTube para mesclagem de chat e super chats.
 - **Seletor de Temas do Painel:** Inclui o tema escuro **Broadcast** (`broadcast`) e o tema claro institucional **Ifes** (`ifes`), alternáveis diretamente na barra de status.
@@ -87,7 +113,7 @@ O projeto conta com automação para geração de instalador `.exe` via Inno Set
 
 ### Opção 2: Modo Desktop com Python Local
 1. Dê um duplo clique no atalho **`Abrir Painel.bat`** (ou execute `python app.py`).
-2. O servidor iniciará em segundo plano (vigiado por watchdog automático) e abrirá uma janela nativa dedicada do painel.
+2. O servidor iniciará em segundo plano (vigiado por watchdog automático), abrirá o painel no seu navegador padrão e ficará acessível pelo ícone na bandeja do Windows.
 3. Ao fechar a janela do painel, o servidor iniciado pelo aplicativo é encerrado automaticamente (servidores já existentes antes da abertura do painel são preservados).
 4. Para forçar a parada a qualquer momento, execute **`Parar Servidor.bat`**.
 

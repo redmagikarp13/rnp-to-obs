@@ -48,6 +48,7 @@ page_dump.html
 !app_icon.png
 !app_icon.ico
 !web/ifes-logo.png
+!docs/screenshots/*.png
 
 # IDE & Antigravity
 .DS_Store
