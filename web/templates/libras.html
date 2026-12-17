@@ -1,0 +1,146 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <link rel="stylesheet" href="/assets/fonts.css">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Outfit', sans-serif; background: transparent; overflow: hidden; }
+        html, body {
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: transparent !important;
+        }
+
+        .libras-card {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            background: #050811;
+            border-radius: 14px;
+            overflow: hidden;
+            border: 3px solid #06b6d4;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8), 0 0 20px rgba(6, 182, 212, 0.4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        img, .libras-card video {
+            width: 100% !important;
+            height: 100% !important;
+            object-fit: cover !important;
+        }
+
+        .stage-media-status { position: absolute; inset: 40% 8% auto; color: #cbd5e1; font: 14px sans-serif; text-align: center; pointer-events: none; }
+
+        __TPL_NAME_TAG_CSS__
+        __TPL_NAME_TAG_CSS__
+        __TPL_CAM_FORMAT_CSS__
+        __TPL_SPEAKING_CSS__
+    </style>
+</head>
+<body>
+    <div class="libras-card">
+        __TPL_LIBRAS_FALLBACK_IMG__
+        <div class="libras-badge-overlay" style="font-size: 13px; padding: 4px 10px;">🤟 Intérprete de Libras</div>
+        <div id="librasNameTag" class="name-tag style-glass" style="display: none;"></div>
+    </div>
+    <!-- Áudio desativado no /libras de propósito: quem reproduz o master é o /stage.
+         Ligar aqui também causaria eco/duplicação no OBS Studio. -->
+
+    <script src="/assets/overlay-events.js"></script>
+    <script src="/assets/stage-media.js"></script>
+    <script>
+        const card = document.querySelector('.libras-card');
+        const img = document.getElementById('librasFeed');
+        const nameTag = document.getElementById('librasNameTag');
+        const urlOverrideCam = "__TPL_CAM_ID__";
+        const urlOverrideCamFmt = "__TPL_CAMFMT__";
+        const useWebRTC = __TPL_WEBRTC_ONLY_JSON__;
+        const librasMedia = useWebRTC ? new RnpStageMedia(card) : null;
+        let currentTargetCamId = urlOverrideCam || '';
+        let librasBusy = false;
+
+        async function updateLibras(pushedData) {
+            if (librasBusy && !pushedData) return;
+            librasBusy = true;
+            if (librasMedia) librasMedia.refresh();
+            try {
+                let data = pushedData;
+                if (!data) {
+                    const res = await fetch('/api/status?t=' + Date.now(), {signal: AbortSignal.timeout(5000)});
+                    data = await res.json();
+                }
+                const cams = (data.cameras || []).filter(c => !c.is_hidden);
+                const librasIds = (data.libras_camera_ids || []).map(String);
+                const showNames = data.show_camera_names;
+                const nameStyle = data.camera_name_style || 'glass';
+                const camFmt = urlOverrideCamFmt || data.camera_format || 'original';
+
+                let targetCam = null;
+                if (urlOverrideCam) {
+                    targetCam = cams.find(c => String(c.id) === urlOverrideCam);
+                } else if (librasIds.length > 0) {
+                    targetCam = cams.find(c => c.is_libras || librasIds.includes(String(c.id)));
+                } else {
+                    targetCam = cams.find(c => c.is_libras);
+                }
+
+                if (!targetCam) {
+                    card.style.display = 'none';
+                    nameTag.style.display = 'none';
+                    if (useWebRTC) { const v = card.querySelector('video[data-source-id]'); if (v) v.remove(); }
+                    else if (img) img.style.display = 'none';
+                    return;
+                }
+                card.style.display = 'flex';
+                card.dataset.camfmt = camFmt;
+                const media = card.querySelector('video, img');
+                const nw = media && (media.videoWidth || media.naturalWidth || 0);
+                const nh = media && (media.videoHeight || media.naturalHeight || 0);
+                card.style.aspectRatio = (camFmt === 'original' && nw && nh) ? (nw + ' / ' + nh) : '';
+                currentTargetCamId = String(targetCam.id);
+
+                if (useWebRTC) {
+                    let video = card.querySelector('video[data-source-id]');
+                    if (!video) {
+                        video = document.createElement('video');
+                        video.autoplay = true; video.muted = true;
+                        video.setAttribute('playsinline', '');
+                        card.insertBefore(video, card.firstChild);
+                    }
+                    if (video.dataset.sourceId !== String(targetCam.id)) video.dataset.sourceId = String(targetCam.id);
+                } else if (img) {
+                    img.style.display = '';
+                    img.src = '/raw_frame/camera/' + targetCam.id + '?t=' + Date.now();
+                }
+
+                if (showNames && targetCam.name) {
+                    nameTag.className = 'name-tag style-' + nameStyle;
+                    nameTag.innerText = targetCam.name;
+                    nameTag.style.display = 'flex';
+                } else {
+                    nameTag.style.display = 'none';
+                }
+                nameTag.classList.toggle('is-speaking', !!targetCam.is_speaking);
+            } catch (e) {
+            } finally {
+                if (librasMedia) librasMedia.reconcile();
+                librasBusy = false;
+            }
+        }
+
+        if (useWebRTC && window.RnpEvents) {
+            window.RnpEvents.subscribe('status', (d) => updateLibras(d), { fallback: () => updateLibras(), fallbackIntervalMs: 1500 });
+            setInterval(() => librasMedia?.refresh(), 1000);
+        } else {
+            setInterval(updateLibras, useWebRTC ? 250 : 66);
+        }
+        updateLibras();
+    </script>
+</body>
+</html>

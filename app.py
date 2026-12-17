@@ -8,53 +8,9 @@ import ctypes
 import urllib.request
 import urllib.error
 
-class SafeLogWriter:
-    def __init__(self, filepath=None):
-        self.file = None
-        if filepath:
-            try:
-                os.makedirs(os.path.dirname(filepath), exist_ok=True)
-                self.file = open(filepath, "a", encoding="utf-8", errors="replace")
-            except Exception:
-                pass
+from bridge.runtime import SafeLogWriter, configure_stdio_logs, resolve_port as _resolve_port
 
-    def write(self, s):
-        if self.file:
-            try:
-                self.file.write(s)
-                self.file.flush()
-            except Exception:
-                pass
-
-    def flush(self):
-        if self.file:
-            try:
-                self.file.flush()
-            except Exception:
-                pass
-
-    def isatty(self):
-        return False
-
-    def reconfigure(self, **kwargs):
-        pass
-
-log_dir = os.path.join(os.environ.get("LOCALAPPDATA", os.path.dirname(os.path.abspath(__file__))), "RNP_to_OBS")
-if sys.stdout is None or not hasattr(sys.stdout, 'isatty'):
-    sys.stdout = SafeLogWriter(os.path.join(log_dir, "app_stdout.log"))
-elif hasattr(sys.stdout, 'reconfigure'):
-    try:
-        sys.stdout.reconfigure(encoding='utf-8')
-    except Exception:
-        pass
-
-if sys.stderr is None or not hasattr(sys.stderr, 'isatty'):
-    sys.stderr = SafeLogWriter(os.path.join(log_dir, "app_stderr.log"))
-elif hasattr(sys.stderr, 'reconfigure'):
-    try:
-        sys.stderr.reconfigure(encoding='utf-8')
-    except Exception:
-        pass
+log_dir = configure_stdio_logs("app", os.path.dirname(os.path.abspath(__file__)))
 
 # Suporte ao modo servidor (execução direta ou dentro do .exe PyInstaller)
 if len(sys.argv) > 1 and sys.argv[1] == "--server":
@@ -89,12 +45,6 @@ ENCERRANDO = False
 _WATCHDOG_BASE = 3
 _WATCHDOG_TETO = 60
 _GRACA_STAB = 8  # s para considerar que o servidor reanimado ficou de pé
-
-def _resolve_port() -> int:
-    try:
-        return int(os.environ.get("RNP_PORT", "3333"))
-    except ValueError:
-        return 3333
 
 def is_server_running() -> bool:
     try:
@@ -255,8 +205,12 @@ def main():
     ja_rodava = is_server_running()
     if start_server():
         SERVIDOR_INICIADO_PELO_APP = not ja_rodava
-        if SERVIDOR_INICIADO_PELO_APP:
-            threading.Thread(target=_zelo_do_servidor, daemon=True).start()
+        if ja_rodava:
+            # Servidor já ativo (outra instância ou dev): apenas abre o painel no navegador
+            # padrão sem duplicar ícone na bandeja nem tomar posse do processo existente.
+            dock_window.abrir_no_navegador()
+            return
+        threading.Thread(target=_zelo_do_servidor, daemon=True).start()
         dock_window.launch_app_window(parar_servidor_ao_fechar)
 
 if __name__ == "__main__":

@@ -1,0 +1,115 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>RNP to OBS - Tela de Participantes (TV)</title>
+    <link rel="icon" type="image/png" href="/app_icon.png">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body { width: 100vw; height: 100vh; background: #0b1120; overflow: hidden;
+            font-family: 'Segoe UI', system-ui, sans-serif; }
+        #tv { display: flex; flex-direction: column; gap: 8px; height: 100vh; padding: 8px; }
+        #tvMain { flex: 1; display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); min-height: 0; }
+        #tvStrip { height: 24vh; display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); min-height: 0; }
+        .tv-tile { position: relative; background: #000; border-radius: 8px; overflow: hidden; min-height: 0; }
+        .tv-tile video { width: 100%; height: 100%; object-fit: contain; }
+        .tv-tile.is-focused { outline: 4px solid #22c55e; outline-offset: -4px; }
+        .tv-tile.is-pinned { outline: 3px solid #38bdf8; outline-offset: -4px; }
+        .tv-tile.is-speaking { outline-color: #4ade80; }
+        .tv-name { position: absolute; left: 0; right: 0; bottom: 0; padding: 6px 10px;
+            background: linear-gradient(transparent, rgba(0,0,0,0.85)); color: #f8fafc;
+            font-size: clamp(12px, 1.4vw, 22px); font-weight: 700; }
+        .tv-tile.is-speaking .tv-name { color: #4ade80; }
+        #tvFeatured { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%);
+            max-width: 70vw; padding: 12px 22px; border-radius: 12px; display: none;
+            background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(56, 189, 248, 0.5);
+            color: #f8fafc; font-size: clamp(14px, 1.6vw, 26px); text-align: center; }
+        #tvEmpty { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+            color: #64748b; font-size: clamp(14px, 2vw, 30px); }
+    </style>
+</head>
+<body>
+    <div id="tv">
+        <div id="tvMain"></div>
+        <div id="tvStrip" style="display: none"></div>
+    </div>
+    <div id="tvFeatured" data-chat="__TPL_CHAT_FLAG__"></div>
+    <div id="tvEmpty">Aguardando câmeras da sala…</div>
+    <script src="/assets/overlay-events.js"></script>
+    <script src="/assets/stage-media.js"></script>
+    <script>
+        const chatOn = document.getElementById('tvFeatured').dataset.chat === '1';
+        const tvMedia = new RnpStageMedia(document.getElementById('tv'));
+        let tvSig = '';
+        async function tvPoll(pushedData) {
+            try {
+                let data = pushedData;
+                if (!data) {
+                    const res = await fetch('/api/status?t=' + Date.now(), {signal: AbortSignal.timeout(5000)});
+                    data = await res.json();
+                }
+                // Só participantes: intérprete de Libras e câmeras ocultas ficam de fora.
+                const cams = (data.cameras || []).filter(c => !c.is_libras && !c.is_hidden);
+                const focused = (data.focused_camera_ids || (data.focused_camera_id != null ? [data.focused_camera_id] : [])).map(String);
+                const pinned = (data.pinned_camera_ids || []).map(String);
+                const showNames = data.show_camera_names !== false;
+                document.getElementById('tvEmpty').style.display = cams.length ? 'none' : 'flex';
+                const sig = cams.map(c => c.id + '_' + c.name).join(',') + '::' + focused.join('|')
+                    + '::' + pinned.join('|') + '::' + showNames;
+                if (sig !== tvSig) {
+                    tvSig = sig;
+                    const main = document.getElementById('tvMain');
+                    const strip = document.getElementById('tvStrip');
+                    main.replaceChildren();
+                    strip.replaceChildren();
+                    const tile = (c) => {
+                        const d = document.createElement('div');
+                        d.className = 'tv-tile' + (focused.includes(String(c.id)) ? ' is-focused' : '')
+                            + (pinned.includes(String(c.id)) ? ' is-pinned' : '');
+                        const v = document.createElement('video');
+                        v.dataset.sourceId = c.id;
+                        v.autoplay = true; v.muted = true; v.setAttribute('playsinline', '');
+                        d.appendChild(v);
+                        if (showNames) {
+                            const n = document.createElement('div');
+                            n.className = 'tv-name';
+                            n.textContent = c.name;
+                            d.appendChild(n);
+                        }
+                        return d;
+                    };
+                    // Spotlight: focados na área grande; demais na fila. Sem foco: grade igual.
+                    const mainCams = focused.length ? cams.filter(c => focused.includes(String(c.id))) : cams;
+                    const stripCams = focused.length ? cams.filter(c => !focused.includes(String(c.id))) : [];
+                    mainCams.forEach(c => main.appendChild(tile(c)));
+                    stripCams.forEach(c => strip.appendChild(tile(c)));
+                    strip.style.display = stripCams.length ? '' : 'none';
+                }
+                document.querySelectorAll('#tv video[data-source-id]').forEach(v => {
+                    const cam = cams.find(c => String(c.id) === v.dataset.sourceId);
+                    const t = v.closest('.tv-tile');
+                    if (t) t.classList.toggle('is-speaking', !!(cam && cam.is_speaking));
+                });
+                const f = document.getElementById('tvFeatured');
+                const msg = data.featured_message;
+                if (chatOn && msg && msg.text) {
+                    f.textContent = (msg.user ? msg.user + ': ' : '') + msg.text;
+                    f.style.display = 'block';
+                } else {
+                    f.style.display = 'none';
+                }
+                tvMedia.refresh();
+            } catch (_) {}
+        }
+        if (window.RnpEvents) {
+            window.RnpEvents.subscribe('status', (d) => tvPoll(d), { fallback: () => tvPoll(), fallbackIntervalMs: 2000 });
+            setInterval(() => tvMedia.refresh(), 1500);
+        } else {
+            setInterval(tvPoll, 2000);
+        }
+        tvPoll();
+    </script>
+</body>
+</html>
+    

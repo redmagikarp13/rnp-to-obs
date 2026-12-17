@@ -3,11 +3,11 @@
 
    Regra central: TEMA É APENAS OVERRIDE DE TOKENS. Nenhum componente pode ser
    re-estilizado por tema (nada de `body.theme-X .componente`); o teste
-   test_temas_sao_apenas_override_de_tokens (Task 7) passa a garantir isso.
+   test_dock_css_estiliza_componentes_com_tokens garante isso.
 
    --ok / --warn / --danger são cores de PREENCHIMENTO e BORDA (ponto de estado,
-   filete, segmento de VU). Nunca como cor de texto: sobre as superfícies escuras
-   elas ficam abaixo de 4,5:1. Texto usa sempre --text ou --text-muted.
+   filete, segmento de VU). Nunca como cor de texto sobre superfícies escuras:
+   texto usa sempre --text ou --text-muted.
 
    Spec: docs/superpowers/specs/2026-10-13-dock-control-redesign-design.md
    ========================================================================== */
@@ -23,6 +23,8 @@
     --label-size: 8.5px;
     --label-weight: 700;
     --label-tracking: .1em;
+    --font-sans: 'Outfit', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 /* Tema padrão: broadcast denso (ATEM / Resolve).
@@ -36,9 +38,7 @@ body.theme-broadcast {
     --border-strong: #3d3d3d;
     --border-soft: #2c2c2c;
     --text: #e0e0e0;
-    /* #8f8f8f e nao #8a8a8a: sobre --surface-2 (#252525) o valor do spec dava
-       4,44:1, abaixo do piso de 4,5:1. Com #8f8f8f: 4,74 / 5,04 / 5,38 / 5,70
-       sobre surface-2 / surface / bg / inset. Diferenca visual imperceptivel. */
+    /* #8f8f8f: sobre --surface-2 (#252525) entrega 4,74:1 (>= 4,5:1 WCAG AA). */
     --text-muted: #8f8f8f;
     --text-disabled: #6b6b6b;
     --primary: #2d2d2d;
@@ -83,390 +83,15 @@ body.theme-ifes {
 }
 
 /* ==========================================================================
-   BASE MIGRADO DO CONTROL_PANEL_CSS LEGADO (movido, não reescrito, em
-   2026-10-15). Mantém layout/geometria; as cores destes seletores já são
-   sobrescritas pela camada de componentes abaixo, que usa tokens.
-   Próximo passo: podar o que a camada de componentes já cobre e apagar.
+   CAMADA DE COMPONENTES (100% em tokens — CSS legado podado)
    ========================================================================== */
 
-* { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Outfit', sans-serif; }
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: var(--font-sans); }
 
 ::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: #030712; }
-::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: #38bdf8; }
-
-.header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; gap: 8px; flex-wrap: wrap; }
-h1 { font-size: 18px; font-weight: 800; color: #38bdf8; letter-spacing: -0.5px; display: flex; align-items: center; gap: 6px; }
-.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.input-group { margin-bottom: 10px; }
-label { display: block; font-size: 12px; font-weight: 600; color: #94a3b8; margin-bottom: 4px; }
-input[type="text"], input[type="email"], select { width: 100%; padding: 8px 12px; border-radius: 7px; border: 1px solid rgba(255, 255, 255, 0.15); background: #1e293b; color: #ffffff; font-size: 13px; outline: none; transition: border-color 0.2s; }
-input[type="text"]:focus, input[type="email"]:focus, select:focus { border-color: #38bdf8; }
-
-.actions { display: flex; align-items: center; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
-.btn { padding: 8px 16px; border-radius: 7px; font-size: 13px; font-weight: 700; border: none; cursor: pointer; transition: all 0.2s; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
-.btn-primary { background: #38bdf8; color: #0f172a; flex: 1; }
-.btn-primary:hover { background: #0ea5e9; }
-.btn-danger:hover { background: #dc2626; }
-.btn-success { background: #10b981; color: #ffffff; }
-.btn-success:hover { background: #059669; }
-
-.log-box { background: #030712; border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 7px; padding: 10px 12px; font-family: monospace; font-size: 12px; color: #38bdf8; margin-top: 10px; min-height: 38px; display: flex; align-items: center; word-break: break-all; }
-.preview-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 12px; }
-.mod-box { background: #1e293b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; transition: border-color 0.2s; }
-.mod-title { font-weight: 700; font-size: 13.5px; color: #f1f5f9; display: flex; align-items: center; justify-content: space-between; }
-.thumb-box { width: 100%; height: 140px; background: #030712; border-radius: 7px; overflow: hidden; display: flex; align-items: center; justify-content: center; border: 1px solid rgba(255, 255, 255, 0.06); position: relative; }
-.thumb-box img { width: 100%; height: 100%; object-fit: contain; }
-
-.btn-copy { background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35); font-size: 11.5px; padding: 6px 10px; border-radius: 6px; cursor: pointer; text-align: center; font-weight: 700; transition: all 0.2s; }
-.btn-copy:hover { background: #38bdf8; color: #0f172a; }
-
-.cam-controls { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 2px; }
-.btn-ctrl { padding: 6px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 700; border: 1px solid rgba(255,255,255,0.15); background: #0f172a; color: #cbd5e1; cursor: pointer; transition: all 0.2s; display: inline-flex; align-items: center; justify-content: center; gap: 3px; flex: 1; min-width: 70px; text-align: center; }
-.btn-ctrl:hover { background: #1e293b; color: #fff; }
-.btn-ctrl.active-pin { background: #10b981 !important; color: #000 !important; border-color: #10b981 !important; box-shadow: 0 0 10px rgba(16, 185, 129, 0.6); }
-.btn-ctrl.active-libras { background: #06b6d4 !important; color: #082f49 !important; border-color: #06b6d4 !important; box-shadow: 0 0 10px rgba(6, 182, 212, 0.7); }
-.btn-ctrl.active-preset { background: #38bdf8 !important; color: #0f172a !important; border-color: #38bdf8 !important; box-shadow: 0 0 10px rgba(56, 189, 248, 0.5); }
-.btn-ctrl.active-hidden { background: rgba(239, 68, 68, 0.25) !important; border-color: #ef4444 !important; color: #fca5a5 !important; box-shadow: 0 0 10px rgba(239, 68, 68, 0.4); }
-.mod-box.is-cam-hidden { opacity: 0.55; filter: grayscale(0.6); border-style: dashed !important; border-color: #ef4444 !important; }
-
-.grid-options-bar { background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(255,255,255,0.08); border-radius: 9px; padding: 10px 12px; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.grid-opt-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-
-.preset-buttons-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-    gap: 8px;
-    margin-bottom: 12px;
-}
-
-/* MESA DE SOM BROADCAST COM MEDIDORES VERTICAIS (AUDIO MIXER RACK) */
-.audio-mixer-rack {
-    display: flex;
-    gap: 12px;
-    align-items: stretch;
-    overflow-x: auto;
-    padding: 14px;
-    background: rgba(3, 7, 18, 0.75);
-    border: 1px solid rgba(56, 189, 248, 0.2);
-    border-radius: 12px;
-    margin-bottom: 14px;
-}
-.audio-channel-strip {
-    background: rgba(15, 23, 42, 0.85);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 10px;
-    padding: 10px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    width: 140px;
-    min-width: 140px;
-    position: relative;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-    transition: all 0.2s ease;
-}
-.audio-channel-strip.master-channel {
-    background: rgba(16, 185, 129, 0.08);
-    border-color: rgba(16, 185, 129, 0.4);
-    box-shadow: 0 0 16px rgba(16, 185, 129, 0.15);
-}
-.audio-channel-strip.speaking-active {
-    border-color: #10b981 !important;
-    box-shadow: 0 0 16px rgba(16, 185, 129, 0.45) !important;
-}
-.channel-voice-badge {
-    font-size: 9px;
-    font-weight: 700;
-    padding: 1px 5px;
-    border-radius: 4px;
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    transition: all 0.2s ease;
-}
-.channel-voice-badge.speaking {
-    background: #10b981;
-    color: #ffffff;
-    box-shadow: 0 0 6px rgba(16, 185, 129, 0.6);
-}
-.channel-voice-badge.muted {
-    background: rgba(239, 68, 68, 0.2);
-    color: #ef4444;
-}
-.channel-voice-badge.open {
-    background: rgba(56, 189, 248, 0.15);
-    color: #38bdf8;
-}
-.channel-header {
-    width: 100%;
-    text-align: center;
-    margin-bottom: 8px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 2px;
-}
-.channel-title {
-    font-size: 12px;
-    font-weight: 800;
-    color: #f8fafc;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 120px;
-}
-.channel-tag {
-    font-size: 9.5px;
-    font-family: monospace;
-    color: #94a3b8;
-    background: rgba(255,255,255,0.06);
-    padding: 1px 6px;
-    border-radius: 4px;
-}
-.channel-meter-box {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin: 6px 0;
-    height: 140px;
-    position: relative;
-}
-.meter-scale-vertical {
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    height: 100%;
-    font-size: 8.5px;
-    font-family: monospace;
-    color: #64748b;
-    text-align: right;
-    user-select: none;
-    padding-right: 2px;
-}
-.vu-track-vertical {
-    width: 22px;
-    height: 100%;
-    background: #020617;
-    border-radius: 6px;
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    position: relative;
-    overflow: hidden;
-    box-shadow: inset 0 2px 6px rgba(0,0,0,0.8);
-}
-.vu-fill-vertical {
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    width: 100%;
-    height: 0%;
-    background: linear-gradient(0deg, #10b981 0%, #10b981 65%, #f59e0b 82%, #ef4444 100%);
-    transition: height 0.05s linear;
-}
-.vu-peak-vertical {
-    position: absolute;
-    left: 0;
-    right: 0;
-    height: 2px;
-    background: #ffffff;
-    bottom: 0%;
-    box-shadow: 0 0 5px #ffffff;
-    transition: bottom 0.25s ease-out;
-}
-.meter-db-readout {
-    font-size: 11px;
-    font-weight: 800;
-    font-family: monospace;
-    color: #38bdf8;
-    text-align: center;
-    margin: 4px 0;
-}
-.channel-fader-box {
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    margin-top: 6px;
-}
-.channel-btn-copy {
-    width: 100%;
-    padding: 5px 6px;
-    font-size: 10.5px;
-    font-weight: 700;
-    border-radius: 6px;
-    text-align: center;
-    background: rgba(56, 189, 248, 0.15);
-    border: 1px solid rgba(56, 189, 248, 0.35);
-    color: #38bdf8;
-    cursor: pointer;
-    transition: all 0.2s;
-    margin-top: 6px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    text-decoration: none;
-}
-.channel-btn-copy:hover {
-    background: #38bdf8;
-    color: #0f172a;
-}
-
-/* Live Preview do Grid OBS */
-.obs-grid-preview-box { width: 100%; height: 200px; background: #030712; border-radius: 10px; overflow: hidden; border: 1px solid rgba(56, 189, 248, 0.3); margin-bottom: 14px; position: relative; }
-.obs-grid-preview-box iframe { width: 100%; height: 100%; border: none; }
-
-/* Customização do Chat & Destaques */
-.chat-preview-container { width: 100%; height: 200px; background: #030712; border-radius: 10px; overflow: hidden; border: 1px solid rgba(56, 189, 248, 0.25); position: relative; }
-.chat-preview-container iframe { width: 100%; height: 100%; border: none; }
-
-.featured-active-banner {
-    background: linear-gradient(135deg, rgba(234, 179, 8, 0.15), rgba(245, 158, 11, 0.25));
-    border: 1.5px solid #eab308;
-    border-radius: 9px;
-    padding: 10px 12px;
-    margin-bottom: 12px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    flex-wrap: wrap;
-    box-shadow: 0 0 15px rgba(234, 179, 8, 0.2);
-}
-
-.chat-manager-list {
-    max-height: 260px;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding-right: 4px;
-    margin-top: 10px;
-}
-.chat-msg-row {
-    background: #0f172a;
-    border: 1px solid rgba(255,255,255,0.08);
-    border-radius: 8px;
-    padding: 8px 10px;
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 8px;
-    transition: all 0.2s;
-}
-.chat-msg-row.is-featured {
-    border-color: #eab308;
-    background: rgba(234, 179, 8, 0.1);
-    box-shadow: 0 0 8px rgba(234, 179, 8, 0.3);
-}
-
-.source-tag { font-size: 9px; font-weight: 800; padding: 1px 4px; border-radius: 3px; }
-.source-tag.rnp { background: #0284c7; color: #fff; }
-.source-tag.yt { background: #ef4444; color: #fff; }
-
-/* 📊 ESTILOS DA ENQUETE (POLL) */
-.poll-card {
-    background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(6, 182, 212, 0.12));
-    border: 1.5px solid #10b981;
-    border-radius: 10px;
-    padding: 12px;
-    margin-bottom: 14px;
-    box-shadow: 0 0 16px rgba(16, 185, 129, 0.2);
-}
-.poll-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 8px;
-    gap: 8px;
-    flex-wrap: wrap;
-}
-.poll-question {
-    font-size: 13.5px;
-    font-weight: 800;
-    color: #ffffff;
-    margin-bottom: 10px;
-}
-.poll-options-grid {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-.poll-opt-btn {
-    background: rgba(15, 23, 42, 0.8);
-    border: 1px solid rgba(255,255,255,0.15);
-    border-radius: 7px;
-    padding: 8px 12px;
-    color: #f8fafc;
-    font-size: 12.5px;
-    font-weight: 600;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    transition: all 0.2s;
-    position: relative;
-    overflow: hidden;
-}
-.poll-opt-btn:hover {
-    border-color: #10b981;
-    background: #1e293b;
-}
-.poll-progress-bg {
-    position: absolute;
-    top: 0;
-    left: 0;
-    height: 100%;
-    background: rgba(16, 185, 129, 0.25);
-    z-index: 1;
-    transition: width 0.3s ease-out;
-}
-.poll-opt-content {
-    position: relative;
-    z-index: 2;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-}
-
-@media (max-width: 640px) {
-    .header { margin-bottom: 10px !important; }
-    .header h1 { font-size: 16px !important; }
-    .form-row { grid-template-columns: 1fr !important; gap: 6px !important; }
-    .input-group { margin-bottom: 6px !important; }
-    .input-group label { font-size: 11px !important; margin-bottom: 2px !important; }
-    input[type="text"], input[type="email"], select { padding: 6px 8px !important; font-size: 12px !important; }
-    .btn { padding: 7px 12px !important; font-size: 12px !important; }
-    .actions { gap: 6px !important; }
-    .grid-options-bar { padding: 8px !important; gap: 8px !important; flex-direction: column !important; align-items: stretch !important; }
-    .grid-opt-group { width: 100% !important; justify-content: space-between !important; gap: 6px !important; }
-    .grid-opt-group label { min-width: 0; }
-    .grid-opt-group select { flex: 1 1 160px !important; max-width: 100% !important; min-width: 0 !important; width: 100% !important; font-size: 11.5px !important; padding: 5px 6px !important; }
-    .obs-grid-preview-box { height: 160px !important; margin-bottom: 10px !important; }
-    .chat-preview-container { height: 170px !important; }
-    .preview-grid { grid-template-columns: 1fr !important; gap: 8px !important; }
-    .preset-buttons-grid { grid-template-columns: 1fr 1fr !important; gap: 6px !important; }
-    .thumb-box { height: 130px !important; }
-    .audio-monitor-bar { padding: 8px 10px !important; gap: 8px !important; }
-    .vu-container { min-width: 100% !important; }
-}
-
-/* ==========================================================================
-   THEME STYLES FOR BROADCAST CONTROL PANEL (Organic & Broadcast Design System)
-   ========================================================================== */
-
-/* 1. 🎛️ STUDIO MASTER / HARDWARE CONSOLE (Default) */
-
-/* ==========================================================================
-   CAMADA DE COMPONENTES
-   Estiliza os componentes do dock consumindo SOMENTE tokens. Fica depois do
-   CSS legado (CONTROL_PANEL_CSS) na cascata, então vence por ordem — sem
-   !important. Quando a Task 4 apagar o legado, esta camada vira a única fonte.
-   ========================================================================== */
+::-webkit-scrollbar-track { background: var(--surface-inset); }
+::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: var(--radius); }
+::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
 
 body {
     background: var(--bg);
@@ -476,7 +101,20 @@ body {
     overflow-x: hidden;
 }
 
-h1, .header h1 { color: var(--text); }
+/* ==========================================================================
+   TIPOGRAFIA, FORMULÁRIOS E BOTÕES
+   ========================================================================== */
+
+.header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; gap: 8px; flex-wrap: wrap; }
+h1, .header h1 {
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--text);
+    letter-spacing: -0.5px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
 
 .card {
     background: var(--surface);
@@ -501,28 +139,79 @@ h1, .header h1 { color: var(--text); }
     font-weight: var(--label-weight);
 }
 
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.input-group { margin-bottom: 10px; }
 label, .input-group label {
+    display: block;
     color: var(--text-muted);
     font-size: 11px;
     font-weight: 600;
+    margin-bottom: 4px;
 }
 
 input[type="text"], input[type="email"], input[type="number"], select {
+    width: 100%;
+    padding: 8px 12px;
     background: var(--surface-inset);
     border: 1px solid var(--border-strong);
     color: var(--text);
     border-radius: var(--radius-sm);
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.15s;
 }
 input[type="text"]:focus, input[type="email"]:focus, input[type="number"]:focus, select:focus {
     border-color: var(--text-muted);
 }
 input[type="checkbox"], input[type="range"] { accent-color: var(--ok); }
 
+.actions { display: flex; align-items: center; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
+
 .btn, .btn-ctrl, .btn-copy, .channel-btn-copy, .poll-opt-btn {
     background: var(--primary);
     border: 1px solid var(--primary-border);
     color: var(--primary-text);
     border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+.btn {
+    padding: 8px 16px;
+    font-size: 13px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+}
+.btn-primary { flex: 1; }
+.btn-primary, .btn-success {
+    background: var(--ok);
+    border-color: var(--ok);
+    color: #ffffff;
+}
+.btn-danger {
+    background: var(--danger-surface);
+    border-color: var(--danger-border);
+    color: #ffffff;
+}
+.btn-copy {
+    font-size: 11.5px;
+    padding: 6px 10px;
+    text-align: center;
+    font-weight: 700;
+}
+.btn-ctrl {
+    padding: 6px 10px;
+    font-size: 11.5px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    flex: 1;
+    min-width: 70px;
+    text-align: center;
 }
 .btn-ctrl:hover, .btn-copy:hover, .channel-btn-copy:hover, .poll-opt-btn:hover {
     background: var(--surface-2);
@@ -538,16 +227,15 @@ input[type="checkbox"], input[type="range"] { accent-color: var(--ok); }
     border-color: var(--ok);
     color: #ffffff;
 }
-.btn-primary, .btn-success {
-    background: var(--ok);
-    border-color: var(--ok);
-    color: #ffffff;
-}
-.btn-danger {
+.btn-ctrl.active-hidden {
     background: var(--danger-surface);
-    border-color: var(--danger-border);
+    border-color: var(--danger);
     color: #ffffff;
 }
+
+/* ==========================================================================
+   BADGES, LOGS E CARDS DE CÂMERAS / PREVIEWS
+   ========================================================================== */
 
 .badge {
     background: var(--surface-2);
@@ -565,28 +253,113 @@ input[type="checkbox"], input[type="range"] { accent-color: var(--ok); }
 .badge.disconnected { background: var(--danger); color: #ffffff; }
 .badge.connecting { background: var(--warn); color: #1a1a1a; }
 
-.log-box, .mod-box, .thumb-box, .source-tag, .grid-options-bar {
+.log-box {
     background: var(--surface-inset);
     border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    font-family: var(--font-mono);
+    font-size: 12px;
     color: var(--text-muted);
+    margin-top: 10px;
+    min-height: 38px;
+    display: flex;
+    align-items: center;
+    word-break: break-all;
 }
+
+.preview-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.mod-box {
+    background: var(--surface-inset);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px;
+    color: var(--text-muted);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+    transition: border-color 0.15s;
+}
+.mod-box.is-cam-focused { border-color: var(--warn); }
+.mod-box.is-cam-libras { border-color: var(--ok); }
+.mod-box.is-cam-pinned { border-color: var(--ok); }
+.mod-box.is-cam-hidden {
+    opacity: 0.6;
+    filter: grayscale(0.6);
+    border-style: dashed;
+    border-color: var(--danger);
+}
+.cam-hidden-tag {
+    font-size: 10px;
+    font-weight: 800;
+    padding: 1px 4px;
+    border-radius: var(--radius-sm);
+    background: var(--danger-surface);
+    color: #ffffff;
+}
+
 .mod-title {
+    font-weight: 700;
+    font-size: 13.5px;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     gap: 6px;
     flex-wrap: wrap;
 }
-.mod-title > span:first-child {
-    flex: 1 1 auto;
-    min-width: 0;
-}
+.mod-title > span:first-child { flex: 1 1 auto; min-width: 0; }
 .mod-title strong {
     color: var(--text);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.mod-title > span:not(:first-child) {
-    white-space: nowrap;
-    flex-shrink: 0;
+.mod-title > span:not(:first-child) { white-space: nowrap; flex-shrink: 0; }
+
+.thumb-box {
+    width: 100%;
+    height: 140px;
+    background: var(--surface-inset);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+}
+.thumb-box img { width: 100%; height: 100%; object-fit: contain; }
+
+.cam-controls { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 2px; }
+
+.grid-options-bar {
+    background: var(--surface-inset);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-muted);
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.grid-opt-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.preset-buttons-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
 }
 
 .lan-url-box {
@@ -597,23 +370,291 @@ input[type="checkbox"], input[type="range"] { accent-color: var(--ok); }
     border: 1px solid var(--ok);
 }
 
-/* Rack de áudio e listas: superfícies aninhadas em tokens. */
-.audio-mixer-rack, .chat-manager-list, .poll-progress-bg {
+/* ==========================================================================
+   MESA DE SOM BROADCAST (AUDIO MIXER RACK)
+   ========================================================================== */
+
+.audio-mixer-rack {
+    display: flex;
+    gap: 12px;
+    align-items: stretch;
+    overflow-x: auto;
+    padding: 14px;
     background: var(--surface-inset);
     border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-bottom: 14px;
 }
-.audio-channel-strip, .chat-msg-row, .poll-card {
+.audio-channel-strip {
     background: var(--surface-2);
     border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 140px;
+    min-width: 140px;
+    position: relative;
+    transition: border-color 0.15s;
 }
-.channel-title, .poll-question { color: var(--text); }
-.channel-tag, .meter-db-readout, .mod-title { color: var(--text-muted); }
+.audio-channel-strip.master-channel {
+    border-color: var(--ok);
+}
+.audio-channel-strip.speaking-active {
+    border-color: var(--ok);
+    border-width: 2px;
+}
+.channel-voice-badge {
+    font-size: 9px;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: var(--radius-sm);
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+.channel-voice-badge.speaking { background: var(--ok); color: #ffffff; }
+.channel-voice-badge.muted { background: var(--danger-surface); color: #ffffff; }
+.channel-voice-badge.open { background: var(--surface-inset); color: var(--text-muted); border: 1px solid var(--border); }
+
+.channel-header {
+    width: 100%;
+    text-align: center;
+    margin-bottom: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+}
+.channel-title {
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 120px;
+}
+.channel-tag {
+    font-size: 9.5px;
+    font-family: var(--font-mono);
+    color: var(--text-muted);
+    background: var(--surface-inset);
+    border: 1px solid var(--border-soft);
+    padding: 1px 6px;
+    border-radius: var(--radius-sm);
+}
+.channel-meter-box {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 6px 0;
+    height: 140px;
+    position: relative;
+}
+.meter-scale-vertical {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    height: 100%;
+    font-size: 8.5px;
+    font-family: var(--font-mono);
+    color: var(--text-muted);
+    text-align: right;
+    user-select: none;
+    padding-right: 2px;
+}
+.vu-track-vertical {
+    width: 22px;
+    height: 100%;
+    background: var(--vu-off);
+    border-radius: var(--radius);
+    border: 1px solid var(--border-strong);
+    position: relative;
+    overflow: hidden;
+}
+.vu-fill-vertical {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    height: 0%;
+    background: linear-gradient(0deg, var(--ok) 0%, var(--ok) 65%, var(--warn) 82%, var(--danger) 100%);
+    transition: height 0.05s linear;
+}
+.vu-peak-vertical {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: var(--text);
+    bottom: 0%;
+    transition: bottom 0.25s ease-out;
+}
+.meter-db-readout {
+    font-size: 11px;
+    font-weight: 800;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    text-align: center;
+    margin: 4px 0;
+    padding: 1px 5px;
+    border-radius: var(--radius-sm);
+    border-left: 3px solid transparent;
+}
+/* Semântica por filete/preenchimento: mantém contraste >= 4,5:1 em Broadcast e Ifes. */
+.meter-db-readout[data-level="ok"] { color: var(--text); border-left-color: var(--ok); }
+.meter-db-readout[data-level="warn"] { color: var(--text); border-left-color: var(--warn); }
+.meter-db-readout[data-level="danger"] { color: #ffffff; background: var(--danger-surface); border-left-color: var(--danger); }
+.meter-db-readout[data-level="idle"] { color: var(--text-muted); border-left-color: transparent; }
+
+.channel-fader-box {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    margin-top: 6px;
+}
+.channel-btn-copy {
+    width: 100%;
+    padding: 5px 6px;
+    font-size: 10.5px;
+    font-weight: 700;
+    text-align: center;
+    margin-top: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    text-decoration: none;
+}
+
+/* ==========================================================================
+   PREVIEWS, CHAT E ENQUETE NO DOCK
+   ========================================================================== */
+
+.obs-grid-preview-box, .chat-preview-container {
+    width: 100%;
+    height: 200px;
+    background: var(--surface-inset);
+    border-radius: var(--radius);
+    overflow: hidden;
+    border: 1px solid var(--border);
+    position: relative;
+}
+.obs-grid-preview-box { margin-bottom: 14px; }
+.obs-grid-preview-box iframe, .chat-preview-container iframe { width: 100%; height: 100%; border: none; }
+
+.featured-active-banner {
+    background: var(--surface-2);
+    border: 1px solid var(--warn);
+    border-left: 3px solid var(--warn);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.chat-manager-list {
+    max-height: 260px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 6px;
+    margin-top: 10px;
+    background: var(--surface-inset);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+.chat-msg-row {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 8px 10px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    transition: border-color 0.15s;
+}
+.chat-msg-row.is-featured {
+    border-color: var(--warn);
+    border-left: 3px solid var(--warn);
+}
+
+.source-tag {
+    font-size: 9px;
+    font-weight: 800;
+    padding: 1px 5px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-inset);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+}
+.source-tag.rnp { background: var(--primary); color: var(--primary-text); border-color: var(--primary-border); }
+.source-tag.yt { background: var(--danger-surface); color: #ffffff; border-color: var(--danger-border); }
+
+.poll-card {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--ok);
+    border-radius: var(--radius);
+    padding: 12px;
+    margin-bottom: 14px;
+}
+.poll-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.poll-question { font-size: 13.5px; font-weight: 800; color: var(--text); margin-bottom: 10px; }
+.poll-options-grid { display: flex; flex-direction: column; gap: 6px; }
+.poll-opt-btn {
+    padding: 8px 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: relative;
+    overflow: hidden;
+}
+.poll-progress-bg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 100%;
+    background: var(--surface-inset);
+    border: 1px solid var(--border);
+    opacity: 0.45;
+    z-index: 1;
+    transition: width 0.3s ease-out;
+}
+.poll-opt-content {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+}
 
 /* ==========================================================================
    SHELL RESPONSIVO (spec Adendo 2026-10-14)
    Estreito: zona fixa empilhada + abas (filtro por categoria de blocos).
    Largo (>=900px): abas somem; o CSS mostra todos os blocos no mosaico.
-   A troca é puramente CSS; o markup dos blocos é o mesmo nos dois modos.
    ========================================================================== */
 
 .dock-statusbar {
@@ -681,16 +722,18 @@ input[type="checkbox"], input[type="range"] { accent-color: var(--ok); }
     color: var(--text-muted);
     font-size: 11px;
     font-weight: 600;
+    margin-bottom: 0;
 }
 .dock-statusbar-theme select { width: auto; padding: 2px 6px; font-size: 11px; }
+
 /* Modo econômico ativo: destaca o botão com o token de alerta (sem cor inline). */
 #btnPerfMode { flex: 0 0 auto; min-width: 0; padding: 2px 8px; font-size: 11px; }
 #btnPerfMode[data-mode="eco"] {
     background: var(--warn);
     border-color: var(--warn);
-    color: #0f172a;
+    color: #1a1a1a;
 }
-/* Cluster direito da barra: quebra junto, sem órfãos nem vãos no meio. */
+
 .dock-bar-right {
     display: flex;
     gap: 8px;
@@ -735,10 +778,6 @@ input[type="checkbox"], input[type="range"] { accent-color: var(--ok); }
 
 .dock-audio-fixed { margin-bottom: 8px; }
 .dock-audio-fixed .card { margin-bottom: 0; }
-/* O bloco de Áudio tem a mesma largura dos demais (span 2). Com canais de largura
-   fixa, o rack empacota à esquerda como um console; não há coluna interna extra. */
-/* Mesa de verdade: cada canal com largura CONSTANTE (não estica com a tela);
-   a linha empacota à esquerda e sobra espaço à direita, como num console. */
 .dock-bloco[data-bloco="mixer"] .audio-channel-strip { flex: 0 0 170px; width: 170px; }
 .dock-bloco[data-bloco="mixer"] #noIndividualChannelsPlaceholder { flex: 0 0 280px; }
 
@@ -759,56 +798,36 @@ input[type="checkbox"], input[type="range"] { accent-color: var(--ok); }
     align-items: center;
     justify-content: center;
 }
-.dock-tab .tab-icon {
-    display: inline-block;
-    line-height: 1;
-}
+.dock-tab .tab-icon { display: inline-block; line-height: 1; }
 .dock-tab.is-active {
     background: var(--primary);
     border-color: var(--primary-border);
     color: var(--primary-text);
 }
 
-/* Modelo de blocos em MASONRY de colunas: cada painel mantém sua altura natural e
-   as colunas empilham sem vãos internos (só o fundo irregular de fim de coluna,
-   que lê como natural). Tiles quadrados/linhas stretch foram tentados e rejeitados
-   pelo usuário em tela 3840x1440: quadrados deixam deserto abaixo ou rolagem de
-   2,6 telas; stretch deixa painel comprido e fino. Colunas: 1 no estreito (abas
-   filtram por categoria), 2 no largo, 3 em >=1800, 4 em >=2400.
-   A ordem salva é a ordem do DOM, que nas colunas corre de cima a baixo por coluna
-   (column-major) — as setas movem nessa ordem. */
+/* Mosaico em masonry de colunas: 1 estreito, 2 largo, 3 >=1800, 4 >=2400. */
 .dock-bloco { position: relative; break-inside: avoid; -webkit-column-break-inside: avoid; margin-bottom: 8px; }
 .dock-bloco.is-off { display: none; }
 .dock-mosaico { columns: 1; column-gap: 8px; }
 .dock-mosaico .card { margin-bottom: 0; }
-/* Aviso de modo (WebRTC/legado): bloco de leitura, não de operação. */
 .dock-notice { font-size: 11px; color: var(--text-muted); line-height: 1.55; }
 .dock-notice p { margin: 0; }
 
 @media (min-width: 900px) {
     .dock-tabs { display: none; }
-    /* Masonry: 2 colunas no largo, 3 em >=1800, 4 em >=2400 (3840). Cada painel com
-       sua altura natural; column-fill balance distribui sem vãos internos. */
     .dock-mosaico { columns: 2; }
     .dock-bloco.is-off { display: block; }
-    /* O preview do palco é o painel mais consultado: com height inline legado de
-       180px ele virava uma faixa. Em coluna larga a altura acompanha a largura
-       (16:9, o aspecto do vídeo), então o tile cresce junto com a tela. */
     .dock-bloco[data-bloco="palco-preview"] .obs-grid-preview-box {
         height: auto !important;
         aspect-ratio: 16 / 9;
         min-height: 220px;
     }
 }
-@media (min-width: 1800px) {
-    .dock-mosaico { columns: 3; }
-}
-@media (min-width: 2400px) {
-    .dock-mosaico { columns: 4; }
-}
+@media (min-width: 1800px) { .dock-mosaico { columns: 3; } }
+@media (min-width: 2400px) { .dock-mosaico { columns: 4; } }
 .dock-bloco .card + .card { margin-top: 10px; }
 
-/* Preview desativado: o src foi zerado (para de decodificar); o contêiner explica. */
+/* Preview desativado: src zerado (para de decodificar); contêiner explica. */
 .preview-off { position: relative; }
 .preview-off > * { visibility: hidden; }
 .preview-off::after {
@@ -825,14 +844,10 @@ input[type="checkbox"], input[type="range"] { accent-color: var(--ok); }
     text-transform: uppercase;
 }
 
-/* Medidores desligados (novo padrão): o /ws/peaks_out nem é aberto, então a barra e o
-   readout ficam parados. Esmaecer deixa explícito que é estado escolhido, não defeito —
-   sem isto o operador lê "— dB" e acha que a trilha está muda. */
 .medidores-desligados .channel-meter-box,
 .medidores-desligados .vu-track-vertical,
 .medidores-desligados .meter-db-readout { opacity: 0.3; }
 
-/* Avançado recolhido (limiar de fala): ajuste raro, não ocupa a zona fixa. */
 .dock-advanced summary {
     cursor: pointer;
     font-size: 11px;
@@ -842,23 +857,22 @@ input[type="checkbox"], input[type="range"] { accent-color: var(--ok); }
 }
 .dock-advanced[open] summary { margin-bottom: 2px; }
 
-/* Tutorial de ajustes de energia do Windows (card #energiaCard no /control).
-   Cores via opacidade/rgba neutro de propósito: o dock tem tema escuro (broadcast)
-   e claro (ifes), e um fundo/letra fixo ficaria ilegível em um dos dois. */
+/* Tutorial de ajustes de energia do Windows (#energiaCard). */
 .energia-tut { font-size: 11.5px; line-height: 1.55; padding: 8px 10px 10px; }
 .energia-tut p { margin: 0 0 8px; opacity: 0.9; }
 .energia-tut code {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 10.8px;
     padding: 1px 4px;
-    border-radius: 4px;
-    background: rgba(127, 127, 127, 0.16);
+    border-radius: var(--radius);
+    background: var(--surface-inset);
+    border: 1px solid var(--border-soft);
 }
 .energia-aviso {
-    border-left: 3px solid rgba(245, 158, 11, 0.75);
-    background: rgba(245, 158, 11, 0.1);
+    border-left: 3px solid var(--warn);
+    background: var(--surface-2);
     padding: 6px 9px;
-    border-radius: 0 6px 6px 0;
+    border-radius: 0 var(--radius) var(--radius) 0;
 }
 .energia-grupo { margin-top: 12px; }
 .energia-grupo h5 {
@@ -877,11 +891,9 @@ input[type="checkbox"], input[type="range"] { accent-color: var(--ok); }
     font-weight: 600;
     letter-spacing: 0;
     text-transform: none;
-    opacity: 0.6;
+    color: var(--text-muted);
 }
-.energia-grupo > p { margin: 0 0 6px; opacity: 0.85; }
-/* Um comando por linha, clicável para copiar. Quebra de linha é obrigatória: os
-   reg add passam de 120 caracteres e o dock pode ficar estreito. */
+.energia-grupo > p { margin: 0 0 6px; color: var(--text-muted); }
 .energia-cmd {
     display: block;
     width: 100%;
@@ -892,105 +904,21 @@ input[type="checkbox"], input[type="range"] { accent-color: var(--ok); }
     overflow-wrap: anywhere;
     word-break: break-word;
 }
-.energia-cmd code { background: none; padding: 0; font-size: 10.8px; }
+.energia-cmd code { background: none; border: none; padding: 0; font-size: 10.8px; }
 .energia-cmd.copiado {
-    background: rgba(34, 197, 94, 0.28);
-    border-color: rgba(34, 197, 94, 0.6);
+    background: var(--ok);
+    border-color: var(--ok);
+    color: #ffffff;
 }
 .energia-nota {
     margin-top: 12px;
     padding-top: 9px;
-    border-top: 1px solid rgba(127, 127, 127, 0.28);
+    border-top: 1px solid var(--border);
     font-size: 11px;
-    opacity: 0.85;
+    color: var(--text-muted);
 }
 
-/* Estreito: compacta o mixer para a zona fixa não empurrar as abas da dobra. */
-@media (max-width: 899px) {
-    .dock-audio-fixed .meter-scale-vertical { display: none; }
-    .dock-audio-fixed .vu-track-vertical { height: 64px; }
-    .dock-audio-fixed .audio-channel-strip { padding: 6px; }
-    .dock-audio-fixed .section-title { margin-bottom: 6px; }
-    .dock-audio-fixed .channel-meter-box { min-height: 0; }
-}
-
-@media (max-width: 540px) {
-    body.theme-broadcast, body.theme-ifes { padding: 6px !important; }
-    .dock-statusbar { padding: 6px 8px; gap: 5px; }
-    .dock-statusbar h1 { font-size: 13px; }
-    #shieldBadge, .dock-statusbar-fps { display: none !important; }
-    .dock-bar-right {
-        width: 100%;
-        margin-left: 0;
-        gap: 4px;
-        justify-content: space-between;
-    }
-    .dock-bar-config {
-        width: 100%;
-        display: flex;
-        gap: 4px;
-    }
-    .dock-bar-config .btn {
-        flex: 1;
-        padding: 4px 6px !important;
-        font-size: 11px !important;
-    }
-    #btnBarRestart, .dock-bar-right > .btn-danger {
-        flex: 1;
-        padding: 5px 8px !important;
-        font-size: 11.5px !important;
-        white-space: nowrap;
-    }
-    .dock-connect-wrap { flex: 1; }
-    #btnConnectMenu {
-        width: 100%;
-        padding: 5px 8px !important;
-        font-size: 11.5px !important;
-        white-space: nowrap;
-    }
-    .cam-controls {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 4px;
-    }
-    .cam-controls .btn-ctrl {
-        min-width: 0;
-        width: 100%;
-        white-space: nowrap;
-        padding: 6px 6px !important;
-        font-size: 11px !important;
-    }
-    .preset-buttons-grid .btn-ctrl {
-        min-height: 36px;
-        padding: 5px 6px !important;
-        font-size: 11px !important;
-        line-height: 1.2;
-    }
-    .chat-source-filter-group .btn-ctrl {
-        min-width: 0;
-        white-space: nowrap;
-        padding: 5px 4px !important;
-        font-size: 11px !important;
-    }
-    .poll-header > div:first-child {
-        flex-wrap: wrap;
-    }
-    .audio-monitor-controls-bar > div:first-child {
-        flex-wrap: wrap;
-        width: 100%;
-        justify-content: space-between;
-    }
-    #btnMuteMonitor {
-        white-space: nowrap;
-        flex: 1 1 auto;
-        justify-content: center;
-    }
-    .dock-bloco[data-bloco="mixer"] .audio-channel-strip { flex: 1 1 120px; width: auto; min-width: 115px; }
-    .dock-bloco[data-bloco="mixer"] #noIndividualChannelsPlaceholder { flex: 1 1 120px; min-width: 115px; }
-}
-
-/* Pills do monitor de fontes: as regras legadas vivem em outra constante de CSS que
-   o /control não recebe, então o monitor fica sem ponto de estado. Tokenizado aqui. */
+/* Monitor de fontes na zona fixa */
 .source-health-pill { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .pill-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
 .pill-dot.connected { background: var(--ok); }
@@ -1010,7 +938,6 @@ input[type="checkbox"], input[type="range"] { accent-color: var(--ok); }
 }
 .pill-state { font-size: 10px; color: var(--text); }
 
-/* Cabeçalho de bloco: só as setas de reordenação, no canto (o card já tem título). */
 .dock-bloco-head {
     display: flex;
     align-items: center;
@@ -1032,8 +959,6 @@ input[type="checkbox"], input[type="range"] { accent-color: var(--ok); }
 }
 .dock-move:hover { background: var(--surface-2); color: var(--text); }
 
-/* Monitor de fontes na zona fixa: grade completa no largo, chips no estreito.
-   Mesmo DOM nos dois modos; o estreito esconde o estado detalhado e o título. */
 .dock-monitor-fixed { margin-bottom: 8px; }
 .dock-monitor-fixed .card { margin-bottom: 0; }
 .monitor-head {
@@ -1049,7 +974,7 @@ input[type="checkbox"], input[type="range"] { accent-color: var(--ok); }
     gap: 8px;
     flex-wrap: wrap;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: var(--radius);
     padding: 8px 12px;
     margin-bottom: 12px;
 }
@@ -1058,37 +983,87 @@ input[type="checkbox"], input[type="range"] { accent-color: var(--ok); }
     grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
     gap: 6px;
 }
+
+/* ==========================================================================
+   BREAKPOINTS RESPONSIVOS (estreito / dock OBS)
+   ========================================================================== */
+
 @media (max-width: 899px) {
-    .dock-monitor-fixed .monitor-title-text { display: none; }
-    .dock-monitor-fixed .monitor-head { display: none; }
+    .dock-audio-fixed .meter-scale-vertical { display: none; }
+    .dock-audio-fixed .vu-track-vertical { height: 64px; }
+    .dock-audio-fixed .audio-channel-strip { padding: 6px; }
+    .dock-audio-fixed .section-title { margin-bottom: 6px; }
+    .dock-audio-fixed .channel-meter-box { min-height: 0; }
+
+    .dock-monitor-fixed .monitor-title-text,
+    .dock-monitor-fixed .monitor-head,
     .dock-monitor-fixed .pill-state { display: none; }
     .dock-monitor-fixed .sources-health-grid { grid-template-columns: repeat(2, minmax(110px, 1fr)); gap: 5px 8px; }
     .dock-monitor-fixed .source-health-pill {
         padding: 3px 4px;
-        display: flex;
         flex-direction: row;
         align-items: center;
         gap: 5px;
-        min-width: 0;
         overflow: hidden;
     }
-    .dock-monitor-fixed .pill-name {
-        font-size: 10px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-    .dock-monitor-fixed .pill-dot { width: 8px; height: 8px; flex-shrink: 0; }
+    .dock-monitor-fixed .pill-dot { width: 8px; height: 8px; }
     .dock-monitor-fixed .card { padding: 8px 10px; }
-    .dock-bloco-head { display: none !important; }
-    .dock-bloco[data-bloco="mixer"] .mixer-info { display: none; }
-    .dock-bloco[data-bloco="mixer"] .meter-scale-vertical { display: none; }
+
+    .dock-bloco-head { display: none; }
+    .dock-bloco[data-bloco="mixer"] .mixer-info,
+    .dock-bloco[data-bloco="mixer"] .meter-scale-vertical,
+    .dock-bloco[data-bloco="mixer"] .audio-obs-tip,
+    .dock-bloco[data-bloco="mixer"] em { display: none; }
     .dock-bloco[data-bloco="mixer"] .vu-track-vertical { height: 52px; }
     .dock-bloco[data-bloco="mixer"] .channel-meter-box { height: 56px; margin: 4px 0; }
     .dock-bloco[data-bloco="mixer"] .audio-mixer-rack { flex-wrap: wrap; padding: 10px; gap: 8px; }
     .dock-bloco[data-bloco="mixer"] .audio-mixer-rack > div:first-of-type:not(.audio-channel-strip) { flex: 1 1 100%; }
-    .dock-bloco[data-bloco="mixer"] .audio-mixer-rack > div:not(.audio-channel-strip):not(#individualChannelsContainer) { flex: 1 1 100%; order: -1; margin-bottom: 2px !important; }
+    .dock-bloco[data-bloco="mixer"] .audio-mixer-rack > div:not(.audio-channel-strip):not(#individualChannelsContainer) {
+        flex: 1 1 100%;
+        order: -1;
+        margin-bottom: 2px;
+    }
     .dock-bloco[data-bloco="mixer"] #noIndividualChannelsPlaceholder { min-height: 0; padding: 10px 8px; }
-    .dock-bloco[data-bloco="mixer"] .audio-obs-tip,
-    .dock-bloco[data-bloco="mixer"] em { display: none; }
+}
+
+@media (max-width: 640px) {
+    .header { margin-bottom: 10px; }
+    .header h1 { font-size: 16px; }
+    .form-row { grid-template-columns: 1fr; gap: 6px; }
+    .input-group { margin-bottom: 6px; }
+    .input-group label { font-size: 11px; margin-bottom: 2px; }
+    input[type="text"], input[type="email"], select { padding: 6px 8px; font-size: 12px; }
+    .btn { padding: 7px 12px; font-size: 12px; }
+    .actions { gap: 6px; }
+    .grid-options-bar { padding: 8px; gap: 8px; flex-direction: column; align-items: stretch; }
+    .grid-opt-group { width: 100%; justify-content: space-between; gap: 6px; }
+    .grid-opt-group label { min-width: 0; }
+    .grid-opt-group select { flex: 1 1 160px; max-width: 100%; min-width: 0; width: 100%; font-size: 11.5px; padding: 5px 6px; }
+    .obs-grid-preview-box { height: 160px; margin-bottom: 10px; }
+    .chat-preview-container { height: 170px; }
+    .preview-grid { grid-template-columns: 1fr; gap: 8px; }
+    .preset-buttons-grid { grid-template-columns: 1fr 1fr; gap: 6px; }
+    .thumb-box { height: 130px; }
+}
+
+@media (max-width: 540px) {
+    body { padding: 6px; }
+    .dock-statusbar { padding: 6px 8px; gap: 5px; }
+    .dock-statusbar h1 { font-size: 13px; }
+    #shieldBadge, .dock-statusbar-fps { display: none; }
+    .dock-bar-right { width: 100%; margin-left: 0; gap: 4px; justify-content: space-between; }
+    .dock-bar-config { width: 100%; display: flex; gap: 4px; }
+    .dock-bar-config .btn { flex: 1; padding: 4px 6px; font-size: 11px; }
+    #btnBarRestart, .dock-bar-right > .btn-danger { flex: 1; padding: 5px 8px; font-size: 11.5px; white-space: nowrap; }
+    .dock-connect-wrap { flex: 1; }
+    #btnConnectMenu { width: 100%; padding: 5px 8px; font-size: 11.5px; white-space: nowrap; }
+    .cam-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+    .cam-controls .btn-ctrl { min-width: 0; width: 100%; white-space: nowrap; padding: 6px; font-size: 11px; }
+    .preset-buttons-grid .btn-ctrl { min-height: 36px; padding: 5px 6px; font-size: 11px; line-height: 1.2; }
+    .chat-source-filter-group .btn-ctrl { min-width: 0; white-space: nowrap; padding: 5px 4px; font-size: 11px; }
+    .poll-header > div:first-child { flex-wrap: wrap; }
+    .audio-monitor-controls-bar > div:first-child { flex-wrap: wrap; width: 100%; justify-content: space-between; }
+    #btnMuteMonitor { white-space: nowrap; flex: 1 1 auto; justify-content: center; }
+    .dock-bloco[data-bloco="mixer"] .audio-channel-strip { flex: 1 1 120px; width: auto; min-width: 115px; }
+    .dock-bloco[data-bloco="mixer"] #noIndividualChannelsPlaceholder { flex: 1 1 120px; min-width: 115px; }
 }

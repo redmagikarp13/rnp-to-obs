@@ -1,0 +1,395 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <link rel="stylesheet" href="/assets/fonts.css">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Outfit', sans-serif; }
+        html, body {
+            width: 100vw;
+            height: 100vh;
+            background: transparent !important;
+            overflow: hidden;
+            display: flex;
+            align-items: flex-end;
+            justify-content: flex-start;
+            padding: 24px;
+        }
+
+        .chat-feed-container {
+            width: 440px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            justify-content: flex-end;
+        }
+
+        @keyframes msgSlideIn {
+            from { opacity: 0; transform: translateY(20px) scale(0.96); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .chat-msg-card {
+            position: relative;
+            padding: 10px 14px;
+            border-radius: 12px;
+            animation: msgSlideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+            transition: all 0.25s ease;
+        }
+
+        /* MINI AVATAR */
+        .chat-mini-avatar {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            overflow: hidden;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #334155;
+            border: 1.5px solid rgba(255,255,255,0.25);
+        }
+        .chat-mini-avatar img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            border-radius: 50%;
+        }
+        .mini-avatar-fallback {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            font-weight: 800;
+            color: #ffffff;
+            background: linear-gradient(135deg, #0284c7, #38bdf8);
+            text-transform: uppercase;
+        }
+        .mini-avatar-fallback.yt {
+            background: linear-gradient(135deg, #dc2626, #f87171);
+        }
+
+        /* FONT SIZES */
+        .size-small .msg-user { font-size: 11.5px; }
+        .size-small .msg-text { font-size: 12px; }
+        .size-medium .msg-user { font-size: 13px; }
+        .size-medium .msg-text { font-size: 13.5px; }
+        .size-large .msg-user { font-size: 14.5px; }
+        .size-large .msg-text { font-size: 15.5px; }
+
+        .msg-text {
+            overflow-wrap: anywhere !important;
+            word-break: break-word !important;
+            white-space: pre-wrap !important;
+            line-height: 1.4 !important;
+        }
+
+        /* THEMES */
+        .theme-glass {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+        }
+        .theme-glass .msg-user { color: #38bdf8; font-weight: 800; }
+        .theme-glass .msg-text { color: #f8fafc; line-height: 1.35; }
+
+        .theme-streamer {
+            background: #18181b;
+            border-left: 4px solid #a855f7;
+            border-radius: 8px;
+        }
+        .theme-streamer .msg-user { color: #c084fc; font-weight: 800; }
+        .theme-streamer .msg-text { color: #ffffff; }
+
+        .theme-broadcast {
+            background: #09090b;
+            border: 1px solid #27272a;
+            border-bottom: 2px solid #ef4444;
+            border-radius: 4px;
+        }
+        .theme-broadcast .msg-user { color: #ef4444; font-weight: 900; text-transform: uppercase; }
+        .theme-broadcast .msg-text { color: #fafafa; }
+
+        .theme-neon {
+            background: rgba(11, 17, 32, 0.9);
+            border: 1.5px solid #06b6d4;
+            box-shadow: 0 0 16px rgba(6, 182, 212, 0.35);
+        }
+        .theme-neon .msg-user { color: #22d3ee; font-weight: 800; }
+        .theme-neon .msg-text { color: #ffffff; }
+
+        .theme-minimal {
+            background: rgba(0, 0, 0, 0.85);
+            border-radius: 6px;
+            padding: 6px 12px;
+        }
+        .theme-minimal .msg-user { color: #94a3b8; font-weight: 700; }
+        .theme-minimal .msg-text { color: #f1f5f9; }
+
+        .theme-bubbles {
+            background: #2b2d31;
+            border: 1px solid #1e1f22;
+            border-radius: 12px;
+        }
+        .theme-bubbles .msg-user { color: #818cf8; font-weight: 800; }
+        .theme-bubbles .msg-text { color: #dbdee1; }
+
+        .theme-ifes {
+            background: #f7f5ee;
+            border: 1.5px solid rgba(16, 124, 65, 0.45);
+            border-radius: 10px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+        }
+        .theme-ifes .msg-user { color: #107c41; font-weight: 800; }
+        .theme-ifes .msg-text { color: #142217; font-weight: 600; }
+        .theme-ifes .badge-rnp { background: #e2ebd8; color: #107c41; border: 1px solid #107c41; }
+        .theme-ifes .badge-yt { background: #fbe9eb; color: #c8102e; border: 1px solid #c8102e; }
+
+        .theme-ifes-dark {
+            background: rgba(17, 26, 21, 0.95);
+            border: 1.5px solid rgba(16, 124, 65, 0.55);
+            border-radius: 10px;
+            box-shadow: 0 4px 18px rgba(0, 0, 0, 0.6), 0 0 12px rgba(16, 124, 65, 0.25);
+        }
+        .theme-ifes-dark .msg-user { color: #86efac; font-weight: 800; text-shadow: 0 0 8px rgba(34, 197, 94, 0.4); }
+        .theme-ifes-dark .msg-text { color: #f0fdf4; font-weight: 500; }
+        .theme-ifes-dark .badge-rnp { background: rgba(16, 124, 65, 0.3); color: #86efac; border: 1px solid #22c55e; }
+        .theme-ifes-dark .badge-yt { background: rgba(200, 16, 46, 0.3); color: #fca5a5; border: 1px solid #e5223a; }
+
+        .chat-poll-box {
+            margin-top: 6px;
+            padding: 8px 10px;
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.25);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .theme-ifes .chat-poll-box {
+            background: rgba(16, 124, 65, 0.08);
+            border-color: rgba(16, 124, 65, 0.25);
+        }
+        .theme-ifes-dark .chat-poll-box {
+            background: rgba(16, 124, 65, 0.18);
+            border-color: rgba(74, 222, 128, 0.3);
+        }
+        .chat-poll-title {
+            font-weight: 800;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            opacity: 0.95;
+        }
+        .chat-poll-item {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .chat-poll-item-header {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11.5px;
+            font-weight: 700;
+        }
+        .chat-poll-bar {
+            width: 100%;
+            height: 6px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+        .theme-ifes .chat-poll-bar {
+            background: #e0dcd0;
+        }
+        .chat-poll-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #107c41, #22c55e);
+            border-radius: 3px;
+            transition: width 0.35s ease;
+        }
+
+        .theme-cyber {
+            background: rgba(10, 14, 26, 0.95);
+            border: 1.5px solid #06b6d4;
+            clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+            box-shadow: 0 0 14px rgba(6, 182, 212, 0.5);
+        }
+        .theme-cyber .msg-user { color: #67e8f9; font-weight: 800; }
+        .theme-cyber .msg-text { color: #ffffff; }
+
+        .theme-gradient {
+            background: linear-gradient(135deg, #8b5cf6 0%, #ec4899 50%, #f97316 100%);
+            border: 1px solid rgba(255, 255, 255, 0.35);
+            border-radius: 16px;
+            box-shadow: 0 4px 16px rgba(236, 72, 153, 0.45);
+        }
+        .theme-gradient .msg-user { color: #fef08a; font-weight: 800; }
+        .theme-gradient .msg-text { color: #ffffff; }
+
+        .theme-frosted {
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(0, 0, 0, 0.12);
+            border-radius: 8px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+        }
+        .theme-frosted .msg-user { color: #0284c7; font-weight: 800; }
+        .theme-frosted .msg-text { color: #0f172a; font-weight: 600; }
+
+        .source-badge {
+            font-size: 9.5px;
+            font-weight: 800;
+            padding: 2px 5px;
+            border-radius: 4px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            display: inline-flex;
+            align-items: center;
+        }
+        .badge-rnp { background: rgba(56, 189, 248, 0.25); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.5); }
+        .badge-yt { background: rgba(239, 68, 68, 0.25); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.5); }
+
+        .msg-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+        }
+        .msg-time {
+            font-size: 10px;
+            color: #64748b;
+        }
+    </style>
+</head>
+<body>
+    <div class="chat-feed-container" id="chatContainer"></div>
+
+    <script src="/assets/overlay-events.js"></script>
+    <script>
+        const container = document.getElementById('chatContainer');
+        const overrideStyle = "__TPL_STYLE__";
+        const overrideSize = "__TPL_SIZE__";
+        const overrideMax = __TPL_MAX_MSGS_JS__;
+        const overrideAvatar = __TPL_AVATAR_JS__;
+        const overrideSource = "__TPL_SOURCE__";
+        let currentSig = '';
+
+        function escHtml(s) {
+            return String(s == null ? '' : s)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+        function safeAvatarUrl(u) {
+            if (!u || typeof u !== 'string') return '';
+            const s = u.trim();
+            if (/^(https?:\/\/|data:image\/|\/)/i.test(s)) return escHtml(s);
+            return '';
+        }
+
+        function formatChatText(text) {
+            if (!text) return '';
+            const raw = String(text);
+            const isPoll = /^(resultado da enquete|enquete:|poll results?:)/i.test(raw.trim()) ||
+                           (raw.includes('\n') && /(-|\:)\s*\d+\s*\(\d+%?\)/.test(raw));
+            if (isPoll) {
+                const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
+                const title = lines[0];
+                const options = lines.slice(1);
+                let html = '<div class="chat-poll-box"><div class="chat-poll-title">📊 ' + escHtml(title) + '</div>';
+                if (options.length > 0) {
+                    options.forEach(opt => {
+                        const m = opt.match(/(?:-|\:)?\s*(\d+)\s*\(([\d\.,]+%?)\)$/) || opt.match(/\(([\d\.,]+%?)\)$/);
+                        const pctStr = m ? m[m.length - 1].replace('%', '') : null;
+                        const label = m ? opt.slice(0, opt.lastIndexOf(m[0])).trim() : opt;
+                        const pct = pctStr ? parseFloat(pctStr.replace(',', '.')) : 0;
+                        html += '<div class="chat-poll-item">';
+                        html += '<div class="chat-poll-item-header"><span>' + escHtml(label || opt) + '</span>' + (m ? '<span style="opacity:0.9">' + escHtml(m[0].trim().replace(/^[-:]\s*/, '')) + '</span>' : '') + '</div>';
+                        if (!isNaN(pct)) {
+                            html += '<div class="chat-poll-bar"><div class="chat-poll-fill" style="width:' + Math.min(100, Math.max(0, pct)) + '%;"></div></div>';
+                        }
+                        html += '</div>';
+                    });
+                }
+                html += '</div>';
+                return html;
+            }
+            return escHtml(raw);
+        }
+
+        async function updateChat(pushedData) {
+            try {
+                let data = pushedData;
+                if (!data) {
+                    const qSrc = overrideSource ? ('&source=' + encodeURIComponent(overrideSource)) : '';
+                    const res = await fetch('/api/chat?t=' + Date.now() + qSrc);
+                    data = await res.json();
+                }
+                const msgs = data.messages || [];
+                const theme = overrideStyle || data.chat_style || 'glass';
+                const size = overrideSize || data.chat_font_size || 'medium';
+                const maxCount = (overrideMax !== null) ? overrideMax : (data.chat_max_messages || 6);
+                const showAvatars = (overrideAvatar !== null) ? !!overrideAvatar : (data.show_chat_avatars !== undefined ? data.show_chat_avatars : true);
+                const srcFilter = overrideSource || data.chat_source_filter || 'all';
+
+                const recent = msgs.slice(-maxCount);
+                const sig = recent.map(m => (m.id || '') + '_' + m.user + '_' + m.time + '_' + (m.text || '') + '_' + (m.avatar || '')).join(';') + '::' + theme + '::' + size + '::' + maxCount + '::' + showAvatars + '::' + srcFilter;
+
+                if (sig !== currentSig) {
+                    currentSig = sig;
+                    container.innerHTML = '';
+                    container.className = 'chat-feed-container size-' + size;
+
+                    recent.forEach(m => {
+                        const isYt = (m.source === 'youtube');
+                        const initial = escHtml(m.user ? m.user.charAt(0).toUpperCase() : '?');
+                        const av = safeAvatarUrl(m.avatar);
+                        const avatarHtml = showAvatars ? `
+                            <div class="chat-mini-avatar">
+                                ${av ? `<img src="${av}" referrerpolicy="no-referrer" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">` : ''}
+                                <div class="mini-avatar-fallback ${isYt ? 'yt' : 'rnp'}" style="${av ? 'display:none;' : ''}">${initial}</div>
+                            </div>
+                        ` : '';
+
+                        const card = document.createElement('div');
+                        card.className = 'chat-msg-card theme-' + theme;
+                        card.innerHTML = `
+                            <div class="msg-header">
+                                <div style="display:flex; align-items:center; gap:8px;">
+                                    ${avatarHtml}
+                                    <span class="source-badge ${isYt ? 'badge-yt' : 'badge-rnp'}">${isYt ? 'YouTube' : 'RNP'}</span>
+                                    <span class="msg-user">${escHtml(m.user || 'Participante')}</span>
+                                </div>
+                                <span class="msg-time">${escHtml(m.time || '')}</span>
+                            </div>
+                            <div class="msg-text">${formatChatText(m.text || '')}</div>
+                        `;
+                        container.appendChild(card);
+                    });
+                }
+            } catch (e) {}
+        }
+
+        if (window.RnpEvents) {
+            window.RnpEvents.subscribe('chat', (d) => updateChat(d), { source: overrideSource || '', fallback: () => updateChat(), fallbackIntervalMs: 1500 });
+        } else {
+            setInterval(updateChat, 600);
+        }
+        updateChat();
+    </script>
+</body>
+</html>

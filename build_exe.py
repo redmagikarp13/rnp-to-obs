@@ -29,23 +29,16 @@ def build_executable():
         f"--icon={os.path.join(PROJECT_DIR, 'app_icon.ico')}",
         f"--add-data={os.path.join(PROJECT_DIR, 'app_icon.ico')}{os.pathsep}.",
         f"--add-data={os.path.join(PROJECT_DIR, 'app_icon.png')}{os.pathsep}.",
-        f"--add-data={os.path.join(PROJECT_DIR, 'config.json')}{os.pathsep}.",
         f"--add-data={os.path.join(PROJECT_DIR, 'server.py')}{os.pathsep}.",
         f"--add-data={os.path.join(PROJECT_DIR, 'web')}{os.pathsep}web",
         "--hidden-import=media_bridge",
+        "--hidden-import=obs_feed",
+        "--collect-submodules=bridge",
         "--collect-all=playwright",
         "--collect-all=uvicorn",
         "--collect-all=fastapi",
         "--collect-all=pytchat",
         "--collect-all=emoji",
-        # Janela nativa do painel: pywebview usa pythonnet/clr_loader no backend
-        # EdgeChromium (Windows) e traz assets js/dll — sem collect-all o .exe abre
-        # e cai no fallback de navegador silenciosamente.
-        "--collect-all=webview",
-        "--collect-all=pythonnet",
-        "--collect-all=clr_loader",
-        "--collect-all=bottle",
-        "--collect-all=proxy_tools",
         "--exclude-module=httptools",
         "--hidden-import=dock_window",
         "--hidden-import=uvicorn.logging",
@@ -66,8 +59,9 @@ def build_executable():
 
     if res.returncode == 0:
         dist_dir = os.path.join(PROJECT_DIR, "dist", "RNP to OBS")
-        # Copia config.json e ícone também para a raiz da pasta do exe para fácil acesso
-        for extra in ["config.json", "app_icon.ico", "app_icon.png"]:
+        # Copia ícones para a raiz da pasta do exe (nunca empacota config.json local pessoal;
+        # o servidor gera config.json limpo com DEFAULT_CONFIG no primeiro salvamento).
+        for extra in ["app_icon.ico", "app_icon.png"]:
             src = os.path.join(PROJECT_DIR, extra)
             dst = os.path.join(dist_dir, extra)
             if os.path.exists(src) and not os.path.exists(dst):

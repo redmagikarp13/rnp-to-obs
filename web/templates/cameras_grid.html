@@ -1,0 +1,464 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <link rel="stylesheet" href="/assets/fonts.css">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Outfit', sans-serif; }
+        html, body {
+            width: 100vw;
+            height: 100vh;
+            background: transparent !important;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 12px;
+        }
+
+        .grid-container {
+            width: 100%;
+            height: 100%;
+            display: grid;
+            gap: 12px;
+            align-items: center;
+            justify-items: center;
+            justify-content: center;
+            transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .cam-card {
+            position: relative;
+            max-width: 100%;
+            max-height: 100%;
+            width: auto;
+            height: auto;
+            margin: auto;
+            border-radius: 12px;
+            overflow: hidden;
+            background: #090d16;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+            border: 1.5px solid rgba(255,255,255,0.12);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .cam-card img, .cam-card video {
+            width: 100% !important;
+            height: 100% !important;
+            object-fit: cover !important;
+            border-radius: inherit;
+            display: block;
+        }
+
+        .cam-card.is-libras {
+            border: 2.5px solid #06b6d4;
+            box-shadow: 0 0 20px rgba(6, 182, 212, 0.4);
+        }
+
+        .cam-card.is-focused {
+            border: 3px solid #38bdf8;
+            box-shadow: 0 0 25px rgba(56, 189, 248, 0.6);
+        }
+
+        .stage-media-status {
+            position: absolute; inset: 40% 8% auto; width: 84%;
+            color: #cbd5e1; font: 14px sans-serif; text-align: center; pointer-events: none;
+        }
+
+        /* NAME TAG STYLES */
+        .name-tag {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 700;
+            color: #ffffff;
+            z-index: 10;
+            text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+            pointer-events: none;
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+        }
+
+        .style-glass {
+            background: rgba(15, 23, 42, 0.75);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+        }
+
+        .style-pill {
+            background: rgba(15, 23, 42, 0.9);
+            border-radius: 20px;
+            padding: 4px 14px;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+        }
+
+        .style-minimal {
+            background: rgba(0, 0, 0, 0.8);
+            border-radius: 4px;
+            padding: 3px 8px;
+            border: none;
+        }
+
+        .style-glow {
+            background: rgba(11, 17, 32, 0.85);
+            border: 1.5px solid #06b6d4;
+            box-shadow: 0 0 12px rgba(6, 182, 212, 0.5);
+            color: #22d3ee;
+        }
+
+        .badge-libras {
+            background: #06b6d4;
+            color: #082f49;
+            font-size: 10px;
+            font-weight: 900;
+            padding: 2px 6px;
+            border-radius: 4px;
+            text-transform: uppercase;
+        }
+
+        .empty-placeholder {
+            color: #64748b;
+            font-size: 16px;
+            font-weight: 700;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+        }
+        #voiceChips {
+            position: absolute;
+            top: 14px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 8px;
+            z-index: 300;
+            pointer-events: none;
+            overflow: visible;
+        }
+        .voice-chip {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            color: #ffffff;
+            font: 700 13px/1.2 sans-serif;
+            padding: 6px 14px;
+            overflow: visible;
+            transition: all 0.2s ease;
+        }
+        .voice-chip::before {
+            content: '🎙';
+            font-size: 13px;
+        }
+        .voice-chip::after {
+            content: '';
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #22c55e;
+            box-shadow: 0 0 8px #22c55e;
+            animation: pulseLive 1.2s infinite;
+            margin-left: 2px;
+        }
+
+        /* 1. Estilo Glass (Vidro) */
+        .voice-chip.style-glass {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(34, 197, 94, 0.7);
+            border-radius: 8px;
+            box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.4), 0 0 14px rgba(34, 197, 94, 0.45);
+        }
+
+        /* 2. Estilo Pill (Pílula) */
+        .voice-chip.style-pill {
+            background: #0f172a;
+            border: 2px solid #22c55e;
+            border-radius: 24px;
+            box-shadow: 0 0 14px rgba(34, 197, 94, 0.45);
+        }
+
+        /* 3. Estilo Minimal Dark */
+        .voice-chip.style-minimal {
+            background: rgba(0, 0, 0, 0.9);
+            border: 1px solid rgba(34, 197, 94, 0.8);
+            border-radius: 4px;
+            padding: 4px 10px;
+            color: #f1f5f9;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+        }
+
+        /* 4. Estilo Neon Glow */
+        .voice-chip.style-glow {
+            background: linear-gradient(135deg, rgba(14, 165, 233, 0.95), rgba(99, 102, 241, 0.95));
+            border: 1.5px solid #22c55e;
+            border-radius: 6px;
+            box-shadow: 0 0 16px rgba(34, 197, 94, 0.7);
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+        }
+
+        /* 5. Estilo Ifes Institucional (Claro) */
+        .voice-chip.style-ifes {
+            background: #f7f5ee;
+            border: 1.5px solid rgba(16, 124, 65, 0.45);
+            border-radius: 8px;
+            color: #142217;
+            box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+        }
+        .voice-chip.style-ifes::after {
+            background: #c8102e;
+            box-shadow: 0 0 8px rgba(200, 16, 46, 0.8);
+        }
+
+        /* 5b. Estilo Ifes Noturno */
+        .voice-chip.style-ifes-dark {
+            background: linear-gradient(135deg, rgba(20, 32, 25, 0.96), rgba(12, 20, 15, 0.96));
+            border: 1.5px solid rgba(74, 222, 128, 0.55);
+            border-radius: 8px;
+            color: #f0fdf4;
+            box-shadow: 0 4px 14px rgba(0,0,0,0.6), 0 0 12px rgba(16, 124, 65, 0.35);
+        }
+        .voice-chip.style-ifes-dark::after {
+            background: #e5223a;
+            box-shadow: 0 0 8px rgba(229, 34, 58, 0.8);
+        }
+
+        /* 6. Estilo Broadcast */
+        .voice-chip.style-broadcast {
+            background: linear-gradient(90deg, #090e17 0%, #1e293b 100%);
+            border-left: 4px solid #ef4444;
+            border-top: 1px solid rgba(255, 255, 255, 0.2);
+            border-right: 1px solid rgba(255, 255, 255, 0.2);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 4px;
+            letter-spacing: 0.4px;
+            text-transform: uppercase;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.7);
+        }
+
+        /* 7. Estilo Cyber */
+        .voice-chip.style-cyber {
+            background: rgba(10, 14, 26, 0.95);
+            border: 1.5px solid #06b6d4;
+            clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+            color: #67e8f9;
+            box-shadow: 0 0 16px rgba(6, 182, 212, 0.6);
+        }
+
+        /* 8. Estilo Gradient */
+        .voice-chip.style-gradient {
+            background: linear-gradient(135deg, #8b5cf6 0%, #ec4899 50%, #f97316 100%);
+            border: 1px solid rgba(255, 255, 255, 0.35);
+            border-radius: 24px;
+            color: #ffffff;
+            box-shadow: 0 6px 20px rgba(236, 72, 153, 0.5);
+        }
+
+        /* 9. Estilo Frosted */
+        .voice-chip.style-frosted {
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(0, 0, 0, 0.15);
+            border-radius: 8px;
+            color: #0f172a;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+        }
+        __TPL_NAME_TAG_CSS__
+        __TPL_CAM_FORMAT_CSS__
+        __TPL_SPEAKING_CSS__
+    </style>
+</head>
+<body>
+    <div class="grid-container" id="gridContainer"></div>
+    <div id="voiceChips"></div>
+
+    <script src="/assets/overlay-events.js"></script>
+    <script src="/assets/stage-media.js"></script>
+    <script>
+        const container = document.getElementById('gridContainer');
+        const overrideLayout = "__TPL_LAYOUT__";
+        const overrideNames = __TPL_NAMES_JS__;
+        const overrideStyle = "__TPL_STYLE__";
+        const overrideCamFmt = "__TPL_CAMFMT__";
+        const useWebRTC = __TPL_WEBRTC_ONLY_JSON__;
+        let currentSig = '';
+        let gridBusy = false;
+        const gridMedia = useWebRTC ? new RnpStageMedia(container) : null;
+
+        function gridLayout(n, mode) {
+            if (mode === 'row') return [n, 1];
+            if (mode === 'column') return [1, n];
+            if (mode === 'grid') { const cols = Math.ceil(Math.sqrt(n)); return [cols, Math.ceil(n / cols)]; }
+            if (n === 1) return [1, 1];
+            if (n === 2) return [2, 1];
+            if (n <= 4) return [2, 2];
+            if (n <= 6) return [3, 2];
+            if (n <= 9) return [3, 3];
+            return [4, Math.ceil(n / 4)];
+        }
+
+        async function updateGrid(pushedData) {
+            if (gridBusy && !pushedData) return;
+            gridBusy = true;
+            if (gridMedia) gridMedia.refresh();
+            try {
+                let data = pushedData;
+                if (!data) {
+                    const res = await fetch('/api/status?t=' + Date.now(), {signal: AbortSignal.timeout(5000)});
+                    data = await res.json();
+                }
+                const cams = (data.cameras || []).filter(c => !c.is_hidden);
+                const showNames = (overrideNames !== null) ? !!overrideNames : (data.show_camera_names !== undefined ? data.show_camera_names : true);
+                const nameStyle = overrideStyle || data.camera_name_style || 'glass';
+                const layoutMode = overrideLayout || data.grid_layout_mode || 'auto';
+                const camFmt = overrideCamFmt || data.camera_format || 'original';
+                const focusedIds = (data.focused_camera_ids || (data.focused_camera_id != null ? [data.focused_camera_id] : [])).map(String);
+                const librasIds = (data.libras_camera_ids || []).map(String);
+
+                // Chips de voz para quem fala SEM câmera (topo central, sempre visível).
+                const chipBox = document.getElementById('voiceChips');
+                const showVoice = (data.show_voice_indicator !== false);
+                if (chipBox) {
+                    if (!showVoice) {
+                        chipBox.style.display = 'none';
+                        chipBox.innerHTML = '';
+                        chipBox.dataset.sig = '';
+                    } else {
+                        chipBox.style.display = 'flex';
+                        const names = (data.voice_speakers || []).map(v => v.name || 'Participante');
+                        const chipSig = nameStyle + '::' + names.join('|');
+                        if (chipBox.dataset.sig !== chipSig) {
+                            chipBox.dataset.sig = chipSig;
+                            chipBox.innerHTML = '';
+                            names.forEach(n => {
+                                const d = document.createElement('div');
+                                d.className = 'voice-chip style-' + nameStyle;
+                                d.textContent = n;
+                                chipBox.appendChild(d);
+                            });
+                        }
+                    }
+                }
+
+                if (cams.length === 0) {
+                    if (currentSig !== 'empty') {
+                        currentSig = 'empty';
+                        container.innerHTML = '';
+                    }
+                    return;
+                }
+
+                const sig = cams.map(c => c.id + '_' + (c.name || '') + '_' + (librasIds.includes(String(c.id)) ? '1' : '0')).join(',') + '::' + showNames + '::' + nameStyle + '::' + layoutMode + '::' + focusedIds.join('|') + '::' + camFmt;
+
+                if (sig !== currentSig) {
+                    currentSig = sig;
+                    const dims = gridLayout(cams.length, layoutMode);
+                    container.style.gridTemplateColumns = `repeat(${dims[0]}, 1fr)`;
+                    container.style.gridTemplateRows = `repeat(${dims[1]}, 1fr)`;
+                    container.innerHTML = '';
+
+                    cams.forEach(cam => {
+                        const isLibras = librasIds.includes(String(cam.id));
+                        const isFocused = focusedIds.includes(String(cam.id));
+
+                        const card = document.createElement('div');
+                        card.className = 'cam-card' + (isLibras ? ' is-libras' : '') + (isFocused ? ' is-focused' : '');
+                        card.id = 'camCard_' + cam.id;
+                        card.dataset.camfmt = camFmt;
+
+                        if (useWebRTC) {
+                            const video = document.createElement('video');
+                            video.dataset.sourceId = cam.id;
+                            video.autoplay = true; video.muted = true;
+                            video.setAttribute('playsinline', '');
+                            card.appendChild(video);
+                        } else {
+                            const img = document.createElement('img');
+                            img.id = 'camImg_' + cam.id;
+                            img.src = '/raw_frame/camera/' + cam.id;
+                            img.onerror = () => {
+                                setTimeout(() => { if (img) img.src = '/raw_frame/camera/' + cam.id + '?t=' + Date.now(); }, 1500);
+                            };
+                            card.appendChild(img);
+                        }
+
+                        if (showNames) {
+                            const tag = document.createElement('div');
+                            tag.className = 'name-tag style-' + nameStyle;
+                            const labelSpan = document.createElement('span');
+                            labelSpan.textContent = cam.name || ('Câmera ' + cam.id);
+                            tag.appendChild(labelSpan);
+                            if (isLibras) {
+                                const badge = document.createElement('span');
+                                badge.className = 'badge-libras';
+                                badge.textContent = '🤟 LIBRAS';
+                                tag.appendChild(badge);
+                            }
+                            card.appendChild(tag);
+                        }
+
+                        container.appendChild(card);
+                    });
+                }
+
+                if (!useWebRTC) {
+                    cams.forEach(cam => {
+                        const img = document.getElementById('camImg_' + cam.id);
+                        if (img) img.src = '/raw_frame/camera/' + cam.id + '?t=' + Date.now();
+                    });
+                }
+
+                container.querySelectorAll('.cam-card').forEach(c => {
+                    c.dataset.camfmt = camFmt;
+                    const m = c.querySelector('video, img');
+                    const nw = m && (m.videoWidth || m.naturalWidth || 0);
+                    const nh = m && (m.videoHeight || m.naturalHeight || 0);
+                    if (camFmt === 'retrato') {
+                        c.style.aspectRatio = '9 / 16';
+                    } else if (camFmt === 'paisagem') {
+                        c.style.aspectRatio = '16 / 9';
+                    } else if (camFmt === 'quadrada') {
+                        c.style.aspectRatio = '1 / 1';
+                    } else if (camFmt === 'original' && nw && nh) {
+                        c.style.aspectRatio = nw + ' / ' + nh;
+                    } else if (nw && nh) {
+                        c.style.aspectRatio = nw + ' / ' + nh;
+                    } else {
+                        c.style.aspectRatio = '16 / 9';
+                    }
+                });
+
+                // Sinaliza quem fala na name-tag existente (sem duplicar identificação).
+                cams.forEach(c => {
+                    const tag = document.querySelector('#camCard_' + c.id + ' .name-tag');
+                    if (tag) tag.classList.toggle('is-speaking', !!c.is_speaking);
+                });
+            } catch (e) {
+            } finally {
+                if (gridMedia) gridMedia.reconcile();
+                gridBusy = false;
+            }
+        }
+
+        if (useWebRTC && window.RnpEvents) {
+            window.RnpEvents.subscribe('status', (d) => updateGrid(d), { fallback: () => updateGrid(), fallbackIntervalMs: 1500 });
+            setInterval(() => gridMedia?.refresh(), 1000);
+        } else {
+            setInterval(updateGrid, useWebRTC ? 250 : 66);
+        }
+        updateGrid();
+    </script>
+</body>
+</html>

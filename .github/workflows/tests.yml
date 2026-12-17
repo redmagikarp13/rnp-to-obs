@@ -27,9 +27,11 @@ jobs:
       - name: Run unit tests
         run: |
           python -m unittest \
-            tests/test_app_watchdog.py \
-            tests/test_dock_window.py \
-            tests/test_libras_identity.py \
-            tests/test_media_bridge.py \
-            tests/test_pcm_fanout.py
+            tests.test_app_watchdog \
+            tests.test_dock_window \
+            tests.test_events \
+            tests.test_libras_identity \
+            tests.test_media_bridge \
+            tests.test_obs_feed \
+            tests.test_pcm_fanout
 

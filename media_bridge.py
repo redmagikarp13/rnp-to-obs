@@ -1,6 +1,7 @@
 """Sinalização local do protótipo WebRTC; Python não transporta os pixels."""
 import asyncio
 import logging
+import sys
 import time
 import urllib.parse
 from pathlib import Path
@@ -11,7 +12,7 @@ from fastapi import HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-WEB_DIR = Path(__file__).resolve().parent / 'web'
+WEB_DIR = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent)) / 'web'
 MEDIA_SOURCE_JS = '\n'.join((WEB_DIR / name).read_text(encoding='utf-8')
                             for name in ('connection-quality.js', 'media-source.js'))
 
@@ -26,6 +27,28 @@ _MEDIA_EVAL_TIMEOUT = 6.0
 _MEDIA_CACHE_TTL = 0.25
 _MEDIA_CACHE = {'ts': 0.0, 'data': None}
 _MEDIA_LOCK = None
+_MEDIA_LOCK_LOOP = None
+
+_ALLOWED_ASSETS = {
+    'webrtc-receiver.js': 'text/javascript',
+    'stage-media.js': 'text/javascript',
+    'stage-youtube.js': 'text/javascript',
+    'dock.css': 'text/css',
+    'dock.js': 'text/javascript',
+    'ifes-logo.png': 'image/png',
+    'audio-mixer.js': 'text/javascript',
+    'overlay-events.js': 'text/javascript',
+    'fonts.css': 'text/css',
+}
+
+
+def _get_media_lock() -> asyncio.Lock:
+    global _MEDIA_LOCK, _MEDIA_LOCK_LOOP
+    loop = asyncio.get_running_loop()
+    if _MEDIA_LOCK is None or _MEDIA_LOCK_LOOP is not loop:
+        _MEDIA_LOCK = asyncio.Lock()
+        _MEDIA_LOCK_LOOP = loop
+    return _MEDIA_LOCK
 
 
 class Offer(BaseModel):
@@ -84,33 +107,26 @@ def register_media_routes(app, get_state, get_frame):
     async def receiver():
         return FileResponse(WEB_DIR / 'webrtc.html', media_type='text/html', headers={'Cache-Control': 'no-store'})
 
-    @app.get('/assets/webrtc-receiver.js')
-    async def receiver_script():
-        return FileResponse(WEB_DIR / 'webrtc-receiver.js', media_type='text/javascript', headers={'Cache-Control': 'no-store'})
+    @app.get('/assets/fonts/{filename}')
+    async def font_asset(filename: str):
+        if '/' in filename or '\\' in filename or '..' in filename or not filename.endswith(('.woff2', '.woff', '.ttf')):
+            raise HTTPException(404, 'Fonte não encontrada.')
+        path = (WEB_DIR / 'fonts' / filename).resolve()
+        fonts_root = (WEB_DIR / 'fonts').resolve()
+        if not str(path).startswith(str(fonts_root)) or not path.is_file():
+            raise HTTPException(404, 'Fonte não encontrada.')
+        media_type = 'font/woff2' if filename.endswith('.woff2') else 'font/woff' if filename.endswith('.woff') else 'font/ttf'
+        return FileResponse(path, media_type=media_type, headers={'Cache-Control': 'public, max-age=31536000, immutable'})
 
-    @app.get('/assets/stage-media.js')
-    async def stage_script():
-        return FileResponse(WEB_DIR / 'stage-media.js', media_type='text/javascript', headers={'Cache-Control': 'no-store'})
-
-    @app.get('/assets/stage-youtube.js')
-    async def stage_youtube_script():
-        return FileResponse(WEB_DIR / 'stage-youtube.js', media_type='text/javascript', headers={'Cache-Control': 'no-store'})
-
-    @app.get('/assets/dock.css')
-    async def dock_style():
-        return FileResponse(WEB_DIR / 'dock.css', media_type='text/css', headers={'Cache-Control': 'no-store'})
-
-    @app.get('/assets/dock.js')
-    async def dock_script():
-        return FileResponse(WEB_DIR / 'dock.js', media_type='text/javascript', headers={'Cache-Control': 'no-store'})
-
-    @app.get('/assets/ifes-logo.png')
-    async def ifes_logo():
-        return FileResponse(WEB_DIR / 'ifes-logo.png', media_type='image/png', headers={'Cache-Control': 'no-store'})
-
-    @app.get('/assets/audio-mixer.js')
-    async def mixer_script():
-        return FileResponse(WEB_DIR / 'audio-mixer.js', media_type='text/javascript', headers={'Cache-Control': 'no-store'})
+    @app.get('/assets/{asset_name}')
+    async def web_asset(asset_name: str):
+        media_type = _ALLOWED_ASSETS.get(asset_name)
+        if not media_type:
+            raise HTTPException(404, 'Asset não encontrado.')
+        path = WEB_DIR / asset_name
+        if not path.is_file():
+            raise HTTPException(404, 'Asset não encontrado.')
+        return FileResponse(path, media_type=media_type, headers={'Cache-Control': 'no-store'})
 
     @app.get('/api/media')
     async def media_sources():
@@ -121,10 +137,7 @@ def register_media_routes(app, get_state, get_frame):
         cached = _MEDIA_CACHE['data']
         if cached is not None and time.monotonic() - _MEDIA_CACHE['ts'] < _MEDIA_CACHE_TTL:
             return cached
-        global _MEDIA_LOCK
-        if _MEDIA_LOCK is None:
-            _MEDIA_LOCK = asyncio.Lock()
-        async with _MEDIA_LOCK:
+        async with _get_media_lock():
             # Re-checa após adquirir o lock: os pedidos que esperaram compartilham
             # o evaluate() de quem entrou primeiro (coalescência).
             cached = _MEDIA_CACHE['data']

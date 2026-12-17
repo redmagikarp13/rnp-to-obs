@@ -658,6 +658,9 @@
     const inactivityModalRe = /inactivityWarning|verificação de atividade|atividade do usuário|inatividade|ainda est[aá] na sessão|still.?here/i;
     const inactivityConfirmRe = /^(verificar|confirmar|estou aqui|sim[,\s]+ainda estou aqui|i'?m still here|stay in meeting)$/i;
     const inactivityDangerRe = /logout|sair|leave|encerrar|disconnect/i;
+    const audioModalRe = /dispositivos de m[ií]dia|acesso ao seu microfone|juntar ao [aá]udio|join the audio|audioModal|listenOnly/i;
+    const listenOnlyBtnRe = /^\s*(somente ouvir|listen only)\s*$/i;
+    let lastListenOnlyClickAt = 0;
     const micPopupRe = /ativar seu microfone|unmute your microphone|activar su micr[oó]fono|abrir seu microfone/i;
     function hideMicPopups() {
         if (!document.getElementById('rnp-hide-mic-popup-style')) {
@@ -715,6 +718,25 @@
                 const hostTxt = host.textContent || '';
                 const combined = (hostAttr + ' ' + hostTxt).toLowerCase();
                 if (combined.includes('enquete') || combined.includes('polling') || combined.includes('opções da enquete') || combined.includes('pergunta da enquete')) continue;
+
+                // Modal de áudio / erro de microfone ("HOUVE UM PROBLEMA COM SEUS DISPOSITIVOS DE MÍDIA"):
+                // escolhe automaticamente "Somente ouvir" para liberar a tela e conectar o áudio da sala.
+                if (audioModalRe.test(hostAttr + ' ' + hostTxt) && (Date.now() - lastListenOnlyClickAt) > 3000) {
+                    const listenBtn = [...host.querySelectorAll('button, a.btn, [role="button"]')].find(b => {
+                        if (b.matches('[data-test*="poll" i], [class*="poll" i], [data-test="pollAnswerOption"]')) return false;
+                        if (b.closest('#polling-container, [data-test*="poll" i], [class*="poll" i], aside[class*="poll" i]')) return false;
+                        const dt = b.getAttribute('data-test') || '';
+                        const aria = b.getAttribute('aria-label') || '';
+                        const txt = (b.textContent || '').replace(/\s+/g, ' ').trim();
+                        return dt === 'listenOnlyBtn' || listenOnlyBtnRe.test(aria) || listenOnlyBtnRe.test(txt);
+                    });
+                    if (listenBtn && !listenBtn.disabled) {
+                        lastListenOnlyClickAt = Date.now();
+                        listenBtn.click();
+                        window._rnpAudioListenOnlyClicked = (window._rnpAudioListenOnlyClicked || 0) + 1;
+                        continue;
+                    }
+                }
 
                 if (!inactivityModalRe.test(hostAttr + ' ' + hostTxt)) continue;
 

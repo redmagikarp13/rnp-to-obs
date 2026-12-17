@@ -54,10 +54,10 @@
                 if (currentMasterDisplayPct > 0) {
                     const dbStr = db.toFixed(1);
                     masterDbEl.innerText = `${dbStr} dB (${currentMasterDisplayPct}%)`;
-                    masterDbEl.style.color = currentMasterDisplayPct > 85 ? '#ef4444' : (currentMasterDisplayPct > 65 ? '#f59e0b' : '#10b981');
+                    masterDbEl.dataset.level = currentMasterDisplayPct > 85 ? 'danger' : (currentMasterDisplayPct > 65 ? 'warn' : 'ok');
                 } else {
                     masterDbEl.innerText = '-∞ dB (0%)';
-                    masterDbEl.style.color = '#94a3b8';
+                    masterDbEl.dataset.level = 'idle';
                 }
             }
 
@@ -124,7 +124,7 @@
                 if (masterBarEl) masterBarEl.style.height = currentMasterDisplayPct + '%';
                 if (currentMasterDisplayPct === 0 && masterDbEl) {
                     masterDbEl.innerText = '-∞ dB (0%)';
-                    masterDbEl.style.color = '#94a3b8';
+                    masterDbEl.dataset.level = 'idle';
                 }
             }
             if (currentCameras && currentCameras.length > 0) {
@@ -139,7 +139,7 @@
                             barEl.style.height = nextVal + '%';
                             if (nextVal === 0 && dbEl) {
                                 dbEl.innerText = '-∞ dB (0%)';
-                                dbEl.style.color = '#94a3b8';
+                                dbEl.dataset.level = 'idle';
                             }
                         }
                     }
@@ -609,16 +609,36 @@
             }, 4500);
         }
 
+        let _statusInFlight = false;
+
         async function fetchStatus() {
-            if (document.hidden) return;   // aba/janela oculta não precisa de status
+            if (document.hidden || _statusInFlight) return;   // aba/janela oculta não precisa de status
+            _statusInFlight = true;
             try {
-                const res = await fetch('/api/status?t=' + Date.now());
+                const res = await fetch('/api/status?t=' + Date.now(), {
+                    cache: 'no-store',
+                    signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined
+                });
                 if (!res.ok) {
                     document.getElementById('healthHeartbeat').innerText = '⚠️ Erro de API';
+                    if (window._dockOnStatusError) window._dockOnStatusError();
                     return;
                 }
                 const data = await res.json();
-                document.getElementById('healthHeartbeat').innerText = '● Ao Vivo (500ms)';
+                applyStatusData(data, window._dockSseActive ? '● Ao Vivo (WS)' : '● Ao Vivo (1.5s)');
+            } catch (err) {
+                document.getElementById('healthHeartbeat').innerText = '🔴 Servidor Offline';
+                if (window._dockOnStatusError) window._dockOnStatusError();
+            } finally {
+                _statusInFlight = false;
+            }
+        }
+
+        function applyStatusData(data, heartbeatLabel) {
+                if (!data) return;
+                const hb = document.getElementById('healthHeartbeat');
+                if (hb && heartbeatLabel) hb.innerText = heartbeatLabel;
+                if (window._dockOnStatus) window._dockOnStatus(data);
 
                 // Acesso LAN: mantém URLs e toggle sincronizados com o servidor (o IP
                 // pode mudar via DHCP). Não sobrescreve enquanto o usuário opera o toggle.
@@ -895,10 +915,12 @@
                         const isHidden = (c.is_hidden || hiddenCamIds.includes(cid));
 
                         const box = document.createElement('div');
-                        box.className = 'mod-box' + (isHidden ? ' is-cam-hidden' : '');
-                        if (isFocus) box.style.borderColor = '#eab308';
-                        if (isLibras) box.style.borderColor = '#06b6d4';
-                        if (isPin && !isFocus && !isLibras) box.style.borderColor = '#10b981';
+                        const stateClasses = ['mod-box'];
+                        if (isHidden) stateClasses.push('is-cam-hidden');
+                        if (isFocus) stateClasses.push('is-cam-focused');
+                        if (isLibras) stateClasses.push('is-cam-libras');
+                        if (isPin && !isFocus && !isLibras) stateClasses.push('is-cam-pinned');
+                        box.className = stateClasses.join(' ');
 
                         const safeCidAttr = escHtml(escJsStr(cid));
                         const safeNameAttr = escHtml(escJsStr(c.name));
@@ -906,7 +928,7 @@
                             <div class="mod-title">
                                 <span style="display:flex; align-items:center; gap:5px">
                                     ${isHidden ? '👁️' : (isLibras ? '🤟' : (isFocus ? '🌟' : (isPin ? '📌' : '🎥')))} <strong>${escHtml(c.name)}</strong>
-                                    ${isHidden ? '<span style="font-size:10px; color:#ef4444; font-weight:800">[OCULTA]</span>' : ''}
+                                    ${isHidden ? '<span class="cam-hidden-tag">[OCULTA]</span>' : ''}
                                 </span>
                                 <span style="font-size: 10.5px">● ${Number(c.width) || 0}x${Number(c.height) || 0}</span>
                                 <span class="cam-fps" style="font-size: 10.5px">${Math.round(c.fps || 0)} FPS</span>
@@ -935,9 +957,6 @@
                         grid.appendChild(box);
                     });
                 }
-            } catch (err) {
-                document.getElementById('healthHeartbeat').innerText = '🔴 Servidor Offline';
-            }
         }
 
         async function updateGridConfig() {
@@ -1400,7 +1419,24 @@
             }
         }
 
-        setInterval(fetchStatus, 1000);
+        // Push instantâneo via SSE (/api/events) + heartbeat leve de liveness em /api/status
+        // (detecta queda de API/socket meio-aberto sem duplicar os dois polls antigos).
+        window._dockSseActive = false;
+        if (window.RnpEvents && typeof window.RnpEvents.subscribe === 'function') {
+            window.RnpEvents.subscribe('status', (data) => {
+                window._dockSseActive = true;
+                if (!document.hidden) applyStatusData(data, '● Ao Vivo (WS)');
+            }, {
+                onStateChange(connected) {
+                    window._dockSseActive = connected;
+                },
+                fallback: fetchStatus,
+                fallbackIntervalMs: 1500,
+            });
+            setInterval(fetchStatus, 2500);
+        } else {
+            setInterval(fetchStatus, 1500);
+        }
         fetchStatus();
 
 /* Lógica do dock /control — modelo de BLOCOS (Task 4d).
@@ -1624,35 +1660,27 @@
             '\nNão mede velocidade da internet nem a saída do OBS.';
     }
 
-    let statusPending = false;
-    async function pollDockStatus() {
-        if (document.hidden || statusPending) return;
-        statusPending = true;
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 3000);
-        try {
-            const response = await fetch('/api/status?t=' + Date.now(), {cache: 'no-store', signal: controller.signal});
-            if (!response.ok) throw new Error('Status indisponível');
-            const st = await response.json();
-            if (fpsEl) {
-                const valores = (st.cameras || []).map(c => c.fps).filter(v => typeof v === 'number');
-                fpsEl.textContent = valores.length
-                    ? Math.round(valores.reduce((a, b) => a + b, 0) / valores.length) : '--';
-            }
-            renderConnection(st.connection_quality || {level: st.connecting ? 'connecting' : st.connected ? 'unknown' : 'disconnected'});
-        } catch (_) {
-            if (fpsEl) fpsEl.textContent = '--';
-            renderConnection({level: 'unavailable'});
-        } finally {
-            clearTimeout(timeout);
-            statusPending = false;
+    // FPS e conexão agora consomem o MESMO status recebido por fetchStatus/SSE
+    // (elimina o poll duplicado de /api/status no dock).
+    window._dockOnStatus = function (st) {
+        if (!st) return;
+        if (fpsEl) {
+            const valores = (st.cameras || []).map(c => c.fps).filter(v => typeof v === 'number');
+            fpsEl.textContent = valores.length
+                ? Math.round(valores.reduce((a, b) => a + b, 0) / valores.length) : '--';
         }
-    }
+        renderConnection(st.connection_quality || {level: st.connecting ? 'connecting' : st.connected ? 'unknown' : 'disconnected'});
+    };
+    window._dockOnStatusError = function () {
+        if (fpsEl) fpsEl.textContent = '--';
+        renderConnection({level: 'unavailable'});
+    };
     if (fpsEl || connectionMeter) {
-        pollDockStatus();
-        setInterval(pollDockStatus, 2000);
         document.addEventListener('visibilitychange', () => {
-            if (!document.hidden) { renderConnection({level: 'unknown'}); pollDockStatus(); }
+            if (!document.hidden) {
+                renderConnection({level: 'unknown'});
+                if (typeof fetchStatus === 'function') fetchStatus();
+            }
         });
     }
 

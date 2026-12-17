@@ -1,0 +1,539 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <link rel="stylesheet" href="/assets/fonts.css">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Outfit', sans-serif; }
+        html, body {
+            background: transparent !important;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            align-items: flex-end;
+            justify-content: flex-end;
+            padding: 30px;
+        }
+
+        @keyframes pollSlideIn {
+            from { opacity: 0; transform: translateY(40px) scale(0.95); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        @keyframes pollSlideOut {
+            from { opacity: 1; transform: translateY(0) scale(1); }
+            to { opacity: 0; transform: translateY(50px) scale(0.92); }
+        }
+
+        .poll-box {
+            width: 440px;
+            border-radius: 14px;
+            padding: 18px;
+            animation: pollSlideIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            position: relative;
+            transition: all 0.3s ease;
+        }
+
+        .poll-box.is-exiting {
+            animation: pollSlideOut 0.4s ease-in forwards;
+        }
+
+        /* ⚡ TEMA 1: NEON GLOW */
+        .poll-box.theme-neon {
+            background: rgba(11, 17, 32, 0.95);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 2px solid #06b6d4;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8), 0 0 24px rgba(6, 182, 212, 0.4);
+        }
+        .poll-box.theme-neon .poll-tag {
+            background: rgba(6, 182, 212, 0.2);
+            border: 1px solid #06b6d4;
+            color: #22d3ee;
+        }
+        .poll-box.theme-neon .poll-fill {
+            background: linear-gradient(90deg, rgba(6, 182, 212, 0.4), rgba(56, 189, 248, 0.4));
+            border-right: 3px solid #06b6d4;
+        }
+        .poll-box.theme-neon .poll-countdown-bar {
+            background: #06b6d4;
+        }
+
+        /* 💎 TEMA 2: GLASSMORPHISM */
+        .poll-box.theme-glass {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 12px 36px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.15);
+        }
+        .poll-box.theme-glass .poll-tag {
+            background: rgba(56, 189, 248, 0.2);
+            border: 1px solid #38bdf8;
+            color: #38bdf8;
+        }
+        .poll-box.theme-glass .poll-fill {
+            background: linear-gradient(90deg, rgba(255, 255, 255, 0.2), rgba(56, 189, 248, 0.3));
+            border-right: 3px solid #38bdf8;
+        }
+        .poll-box.theme-glass .poll-countdown-bar {
+            background: #38bdf8;
+        }
+
+        /* 💬 TEMA 3: DISCORD BUBBLES */
+        .poll-box.theme-bubbles {
+            background: #2b2d31;
+            border: 1px solid #1e1f22;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.7);
+            border-radius: 12px;
+        }
+        .poll-box.theme-bubbles .poll-tag {
+            background: rgba(88, 101, 242, 0.2);
+            border: 1px solid #5865f2;
+            color: #818cf8;
+        }
+        .poll-box.theme-bubbles .poll-bar {
+            background: #1e1f22;
+            border-radius: 8px;
+        }
+        .poll-box.theme-bubbles .poll-fill {
+            background: rgba(88, 101, 242, 0.5);
+            border-right: 3px solid #5865f2;
+        }
+        .poll-box.theme-bubbles .poll-countdown-bar {
+            background: #5865f2;
+        }
+
+        /* 🎬 TEMA 4: CYBERPUNK BROADCAST */
+        .poll-box.theme-cyber {
+            background: #09090b;
+            border: 2px solid #eab308;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.9), 0 0 20px rgba(234, 179, 8, 0.35);
+            border-radius: 4px;
+        }
+        .poll-box.theme-cyber .poll-tag {
+            background: rgba(234, 179, 8, 0.2);
+            border: 1px solid #eab308;
+            color: #fde047;
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .poll-box.theme-cyber .poll-fill {
+            background: linear-gradient(90deg, rgba(234, 179, 8, 0.4), rgba(249, 115, 22, 0.4));
+            border-right: 3px solid #eab308;
+        }
+        .poll-box.theme-cyber .poll-countdown-bar {
+            background: #eab308;
+        }
+
+        /* 📄 TEMA 5: MINIMAL SLATE */
+        .poll-box.theme-minimal {
+            background: #0f172a;
+            border: 1px solid #334155;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.6);
+            border-radius: 8px;
+        }
+        .poll-box.theme-minimal .poll-tag {
+            background: rgba(148, 163, 184, 0.2);
+            border: 1px solid #94a3b8;
+            color: #cbd5e1;
+        }
+        .poll-box.theme-minimal .poll-fill {
+            background: rgba(51, 65, 85, 0.8);
+            border-right: 2px solid #94a3b8;
+        }
+        .poll-box.theme-minimal .poll-countdown-bar {
+            background: #94a3b8;
+        }
+
+        /* ★ TEMA 6: IFES INSTITUCIONAL (CLARO) */
+        .poll-box.theme-ifes {
+            background: #f7f5ee;
+            border: 2px solid #107c41;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.35), 0 0 20px rgba(16, 124, 65, 0.25);
+            border-radius: 12px;
+        }
+        .poll-box.theme-ifes .poll-tag {
+            background: rgba(16, 124, 65, 0.15);
+            border: 1px solid #107c41;
+            color: #107c41;
+        }
+        .poll-box.theme-ifes .poll-title,
+        .poll-box.theme-ifes .poll-opt-name,
+        .poll-box.theme-ifes .poll-opt-stats {
+            color: #142217 !important;
+        }
+        .poll-box.theme-ifes .poll-bar {
+            background: #e2dfd3;
+        }
+        .poll-box.theme-ifes .poll-fill {
+            background: linear-gradient(90deg, #107c41, #22c55e);
+            border-right: 3px solid #107c41;
+        }
+        .poll-box.theme-ifes .poll-countdown-bar {
+            background: #107c41;
+        }
+
+        /* ★ TEMA 6b: IFES NOTURNO */
+        .poll-box.theme-ifes-dark {
+            background: rgba(17, 26, 21, 0.96);
+            border: 2px solid #22c55e;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8), 0 0 24px rgba(34, 197, 94, 0.45);
+            border-radius: 12px;
+        }
+        .poll-box.theme-ifes-dark .poll-tag {
+            background: rgba(34, 197, 94, 0.25);
+            border: 1px solid #22c55e;
+            color: #86efac;
+        }
+        .poll-box.theme-ifes-dark .poll-title {
+            color: #f0fdf4 !important;
+        }
+        .poll-box.theme-ifes-dark .poll-opt-name,
+        .poll-box.theme-ifes-dark .poll-opt-stats {
+            color: #e2e8f0 !important;
+        }
+        .poll-box.theme-ifes-dark .poll-bar {
+            background: rgba(0, 0, 0, 0.4);
+        }
+        .poll-box.theme-ifes-dark .poll-fill {
+            background: linear-gradient(90deg, rgba(34, 197, 94, 0.45), rgba(74, 222, 128, 0.65));
+            border-right: 3px solid #22c55e;
+        }
+        .poll-box.theme-ifes-dark .poll-countdown-bar {
+            background: #22c55e;
+        }
+
+        /* 📺 TEMA 7: BROADCAST TV */
+        .poll-box.theme-broadcast {
+            background: #09090b;
+            border: 1px solid #27272a;
+            border-left: 5px solid #ef4444;
+            border-radius: 4px;
+        }
+        .poll-box.theme-broadcast .poll-tag {
+            background: rgba(239, 68, 68, 0.2);
+            border: 1px solid #ef4444;
+            color: #ef4444;
+        }
+        .poll-box.theme-broadcast .poll-fill {
+            background: rgba(239, 68, 68, 0.4);
+            border-right: 3px solid #ef4444;
+        }
+        .poll-box.theme-broadcast .poll-countdown-bar {
+            background: #ef4444;
+        }
+
+        /* 🌈 TEMA 8: GRADIENT */
+        .poll-box.theme-gradient {
+            background: linear-gradient(135deg, #8b5cf6 0%, #ec4899 50%, #f97316 100%);
+            border: 1.5px solid rgba(255, 255, 255, 0.35);
+            border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8), 0 0 24px rgba(236, 72, 153, 0.4);
+        }
+        .poll-box.theme-gradient .poll-tag {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.4);
+            color: #fef08a;
+        }
+        .poll-box.theme-gradient .poll-fill {
+            background: rgba(255, 255, 255, 0.3);
+            border-right: 3px solid #fef08a;
+        }
+        .poll-box.theme-gradient .poll-countdown-bar {
+            background: #fef08a;
+        }
+
+        /* ❄️ TEMA 9: FROSTED */
+        .poll-box.theme-frosted {
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(0, 0, 0, 0.15);
+            color: #0f172a;
+            border-radius: 12px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+        }
+        .poll-box.theme-frosted .poll-tag {
+            background: rgba(2, 132, 199, 0.15);
+            border: 1px solid #0284c7;
+            color: #0284c7;
+        }
+        .poll-box.theme-frosted .poll-q {
+            color: #0f172a;
+        }
+        .poll-box.theme-frosted .poll-bar {
+            background: rgba(241, 245, 249, 0.9);
+            border: 1px solid rgba(0, 0, 0, 0.1);
+        }
+        .poll-box.theme-frosted .poll-content {
+            color: #0f172a;
+        }
+        .poll-box.theme-frosted .poll-fill {
+            background: rgba(2, 132, 199, 0.25);
+            border-right: 3px solid #0284c7;
+        }
+        .poll-box.theme-frosted .poll-countdown-bar {
+            background: #0284c7;
+        }
+
+        .poll-header-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 8px;
+        }
+
+        .poll-tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 11px;
+            font-weight: 800;
+            padding: 3px 8px;
+            border-radius: 6px;
+            text-transform: uppercase;
+        }
+
+        .poll-timer-badge {
+            font-size: 11px;
+            font-weight: 700;
+            color: #94a3b8;
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 2px 8px;
+            border-radius: 12px;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .poll-q {
+            font-size: 16px;
+            font-weight: 800;
+            color: #ffffff;
+            line-height: 1.35;
+            margin-bottom: 14px;
+        }
+
+        .poll-opts {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .poll-bar {
+            background: rgba(30, 41, 59, 0.9);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            padding: 10px 14px;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .poll-fill {
+            position: absolute;
+            top: 0;
+            left: 0;
+            height: 100%;
+            transition: width 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+            z-index: 1;
+        }
+
+        .poll-content {
+            position: relative;
+            z-index: 2;
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            font-weight: 700;
+            font-size: 13.5px;
+            color: #ffffff;
+        }
+
+        .poll-countdown-bar {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            height: 3px;
+            width: 100%;
+            border-bottom-left-radius: 14px;
+            border-bottom-right-radius: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div id="pollContainer"></div>
+
+    <script src="/assets/overlay-events.js"></script>
+    <script>
+        const container = document.getElementById('pollContainer');
+        let currentSig = '';
+        let timerCountdown = null;
+        let timerHideTimeout = null;
+        let isCardVisible = false;
+        let lastKnownPollId = '';
+        let lastProcessedNonce = -1;
+        let isDismissed = false;
+
+        const urlOverrideMode = "__TPL_MODE__";
+        const urlOverrideDuration = __TPL_DURATION_JS__;
+        const urlOverrideTheme = "__TPL_THEME__";
+
+        function hidePoll() {
+            const box = container.querySelector('.poll-box');
+            if (box) {
+                box.classList.add('is-exiting');
+                setTimeout(() => {
+                    container.innerHTML = '';
+                    isCardVisible = false;
+                }, 380);
+            } else {
+                container.innerHTML = '';
+                isCardVisible = false;
+            }
+            if (timerCountdown) clearInterval(timerCountdown);
+            if (timerHideTimeout) clearTimeout(timerHideTimeout);
+            isDismissed = true;
+        }
+
+        async function updatePoll(pushedData) {
+            try {
+                let data = pushedData;
+                if (!data) {
+                    const res = await fetch('/api/poll?t=' + Date.now());
+                    data = await res.json();
+                }
+                const poll = data.poll;
+                const mode = urlOverrideMode || data.poll_display_mode || 'results_only';
+                const duration = (urlOverrideDuration !== null) ? urlOverrideDuration : (data.poll_display_duration !== undefined ? data.poll_display_duration : 15);
+                const theme = urlOverrideTheme || data.poll_style || 'neon';
+                const forceVisible = !!data.poll_force_visible;
+                const nonce = data.poll_nonce || 0;
+                const dismissed = !!data.poll_dismissed;
+
+                // Se não há enquete, ou modo é hidden, ou o backend marcou como ocultado
+                if (!poll || !poll.is_active || mode === 'hidden' || dismissed) {
+                    if (isCardVisible) hidePoll();
+                    return;
+                }
+
+                const isPublished = (poll.published || poll.status === 'published' || poll.status === 'results');
+                const pollId = (poll.question || '') + '_' + (poll.options || []).map(o => o.text).join('|');
+
+                // Se for uma enquete completamente nova, resetar dismissal
+                if (pollId !== lastKnownPollId) {
+                    lastKnownPollId = pollId;
+                    isDismissed = false;
+                }
+
+                // Se o operador alterou a enquete ou clicou no Dock (novo nonce gerado)
+                if (nonce !== lastProcessedNonce) {
+                    lastProcessedNonce = nonce;
+                    if (forceVisible || !dismissed) isDismissed = false;
+                }
+                if (!dismissed && mode === 'always') {
+                    isDismissed = false;
+                }
+
+                if (isDismissed) {
+                    if (isCardVisible) hidePoll();
+                    return;
+                }
+
+                const shouldDisplay = forceVisible || (mode === 'always') || (mode === 'results_only' && isPublished);
+
+                if (!shouldDisplay) {
+                    if (isCardVisible) hidePoll();
+                    return;
+                }
+
+                const pollKey = pollId + '::' + (poll.options || []).map(o => (o.votes || 0) + '_' + (o.percentage || 0)).join(',') + '::' + isPublished + '::' + mode + '::' + duration + '::' + theme + '::' + nonce;
+
+                if (pollKey !== currentSig) {
+                    currentSig = pollKey;
+                    renderCard(poll, isPublished, duration, theme);
+                }
+            } catch (e) {}
+        }
+
+        function escHtml(s) {
+            return String(s == null ? '' : s)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function renderCard(poll, isPublished, duration, theme) {
+            let optsHtml = '';
+            (poll.options || []).forEach(opt => {
+                const pct = opt.percentage || (poll.total_votes > 0 ? Math.round((opt.votes / poll.total_votes) * 100) : 0);
+                optsHtml += `
+                    <div class="poll-bar">
+                        <div class="poll-fill" style="width: ${pct}%;"></div>
+                        <div class="poll-content">
+                            <span>${escHtml(opt.text)}</span>
+                            <span style="font-weight: 800;">${opt.votes ? opt.votes + ' (' + pct + '%)' : pct + '%'}</span>
+                        </div>
+                    </div>
+                `;
+            });
+
+            const tagLabel = isPublished ? '📊 Resultados Finais' : '🗳️ Enquete Ao Vivo';
+            const showTimer = (duration > 0 && isPublished);
+
+            container.innerHTML = `
+                <div class="poll-box theme-${escHtml(theme)}" id="pollBoxEl">
+                    <div class="poll-header-row">
+                        <div class="poll-tag">${tagLabel}</div>
+                        ${showTimer ? `<div class="poll-timer-badge" id="pollTimerBadge">⏱️ <span id="timerSecs">${duration}</span>s</div>` : ''}
+                    </div>
+                    <div class="poll-q">${escHtml(poll.question)}</div>
+                    <div class="poll-opts">${optsHtml}</div>
+                    ${showTimer ? `<div class="poll-countdown-bar" id="pollCountdownBar" style="transition: width ${duration}s linear; width: 100%;"></div>` : ''}
+                </div>
+            `;
+
+            isCardVisible = true;
+
+            // Timer de Desaparecimento Automático
+            if (showTimer) {
+                if (timerCountdown) clearInterval(timerCountdown);
+                if (timerHideTimeout) clearTimeout(timerHideTimeout);
+
+                setTimeout(() => {
+                    const cBar = document.getElementById('pollCountdownBar');
+                    if (cBar) cBar.style.width = '0%';
+                }, 50);
+
+                let remaining = duration;
+                timerCountdown = setInterval(() => {
+                    remaining--;
+                    const elSecs = document.getElementById('timerSecs');
+                    if (elSecs) elSecs.innerText = remaining;
+                    if (remaining <= 0) {
+                        clearInterval(timerCountdown);
+                    }
+                }, 1000);
+
+                timerHideTimeout = setTimeout(() => {
+                    hidePoll();
+                }, duration * 1000);
+            }
+        }
+
+        if (window.RnpEvents) {
+            window.RnpEvents.subscribe('poll', (d) => updatePoll(d), { fallback: () => updatePoll(), fallbackIntervalMs: 1500 });
+        } else {
+            setInterval(updatePoll, 500);
+        }
+        updatePoll();
+    </script>
+</body>
+</html>

@@ -1,185 +1,322 @@
-"""Janela nativa do painel de controle (pywebview) com fallback de navegador.
+"""Lançador leve do painel: abre no navegador padrão e mantém ícone na bandeja do Windows.
 
-O painel continua sendo o /control servido pela ponte; aqui só muda o casco da
-janela: em vez de abrir o Edge/Chrome em modo --app=, abre uma janela nativa
-(WebView2 no Windows, WebKit no macOS) sem UI de navegador. O fallback para o
-caminho antigo garante que máquina sem backend WebView2 não fique sem painel.
+Em vez de carregar uma instância extra de Chromium/WebView2 (pywebview / Edge --app=),
+abre o /control no navegador comum do usuário (ou o operador usa como Dock do OBS) e
+mantém apenas um ícone leve na bandeja do sistema (Win32 Shell_NotifyIconW via ctypes,
+zero dependências externas) para reabrir o painel ou encerrar o servidor com segurança.
 """
+import ctypes
+from ctypes import wintypes
 import os
-import shutil
-import subprocess
+import sys
+import threading
+import webbrowser
+
+from bridge.runtime import resolve_port as _resolve_port
 
 
-def _resolve_port() -> int:
+def server_base_url() -> str:
+    return f"http://127.0.0.1:{_resolve_port()}"
+
+
+SERVER_URL = f"{server_base_url()}/control"
+TRAY_TOOLTIP = "RNP to OBS — Ponte ativa"
+
+_TRAY_HWND = None
+_STOP_EVENT = threading.Event()
+
+# IDs de menu da bandeja
+_CMD_OPEN_CONTROL = 1001
+_CMD_OPEN_TV = 1002
+_CMD_COPY_STAGE = 1003
+_CMD_EXIT = 1099
+
+
+def _icon_path() -> str:
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    candidate = os.path.join(base, "app_icon.ico")
+    return candidate if os.path.exists(candidate) else ""
+
+
+def abrir_no_navegador(url: str | None = None) -> bool:
+    """Abre a URL do painel no navegador padrão do sistema."""
+    target = url or f"{server_base_url()}/control"
     try:
-        return int(os.environ.get('RNP_PORT', '3333'))
-    except ValueError:
-        return 3333
+        return bool(webbrowser.open(target, new=2))
+    except Exception:
+        return False
 
 
-SERVER_URL = f'http://127.0.0.1:{_resolve_port()}/control'
-JANELA_TITULO = 'RNP to OBS — Painel'
-JANELA_SIZE = (1360, 860)
-JANELA_MIN = (320, 420)
+def _copiar_texto_windows(texto: str):
+    if sys.platform != "win32":
+        return
+    try:
+        CF_UNICODETEXT = 13
+        GMEM_MOVEABLE = 0x0002
+        user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+        kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+        kernel32.GlobalAlloc.restype = ctypes.c_void_p
+        kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
+        kernel32.GlobalLock.restype = ctypes.c_void_p
+        kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
+        user32.OpenClipboard.argtypes = [ctypes.c_void_p]
+        user32.SetClipboardData.argtypes = [wintypes.UINT, ctypes.c_void_p]
+        user32.SetClipboardData.restype = ctypes.c_void_p
 
-# Mantém o painel 100% ativo mesmo com a janela minimizada/inativa. Sem isto o
-# WebView2 (Chromium) coloca o renderer em segundo plano e suspende timers quando a
-# janela perde a visibilidade — o monitor de áudio local "trava" até o operador
-# voltar para a janela. As flags desligam esse throttling/occlusion.
-#
-# Fonte única: as MESMAS flags valem para as duas rotas de janela. Antes viviam só
-# na rota nativa (variável de ambiente do WebView2); o fallback de navegador abria
-# um Edge/Chrome --app= sem nenhuma delas, e era justamente ai que minimizar voltava
-# a estrangular o painel — o defeito do §5.2 reaparecendo pela porta dos fundos.
-KEEP_ALIVE_FLAGS = [
-    '--disable-background-timer-throttling',
-    '--disable-backgrounding-occluded-windows',
-    '--disable-renderer-backgrounding',
-    '--autoplay-policy=no-user-gesture-required',
-]
-# '--disable-features' so pode aparecer uma vez na linha de comando: os valores
-# precisam ser mesclados num unico argumento, sena um sobrescreve o outro.
-KEEP_ALIVE_FEATURES = ['CalculateNativeWinOcclusion']
-
-WEBVIEW2_KEEP_ALIVE_ARGS = ' '.join(
-    KEEP_ALIVE_FLAGS + ['--disable-features=' + ','.join(KEEP_ALIVE_FEATURES)])
-
-
-def _aplicar_args_webview2():
-    """Injeta as flags anti-throttling no processo do WebView2. Elas são lidas da
-    variável de ambiente antes do CoreWebView2Environment nascer, por isso precisa
-    ser chamada antes do webview.start()."""
-    atual = os.environ.get('WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS', '').strip()
-    os.environ['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = (
-        (atual + ' ' + WEBVIEW2_KEEP_ALIVE_ARGS).strip() if atual else WEBVIEW2_KEEP_ALIVE_ARGS
-    )
-
-
-_JANELA_ATIVA = None
-_BROWSER_PROC = None
-
-
-class _AppApi:
-    def __init__(self, get_window_fn):
-        self._get_window = get_window_fn
-
-    def close_window(self):
-        """Chamado pelo JavaScript (/control) quando o operador clica em Parar."""
-        win = self._get_window() if self._get_window else None
-        if win:
+        data = (texto + "\0").encode("utf-16-le")
+        hmem = kernel32.GlobalAlloc(GMEM_MOVEABLE, len(data))
+        if not hmem:
+            return
+        ptr = kernel32.GlobalLock(hmem)
+        ctypes.memmove(ptr, data, len(data))
+        kernel32.GlobalUnlock(hmem)
+        if user32.OpenClipboard(None):
             try:
-                win.destroy()
-            except Exception:
-                pass
+                user32.EmptyClipboard()
+                user32.SetClipboardData(CF_UNICODETEXT, hmem)
+            finally:
+                user32.CloseClipboard()
+    except Exception:
+        pass
 
 
 def fechar_janela_ativa():
-    """Fecha a janela nativa ou o processo de navegador aberto pelo dock."""
-    global _JANELA_ATIVA, _BROWSER_PROC
-    if _JANELA_ATIVA:
+    """Encerra o ícone da bandeja (chamado quando /api/server/stop finaliza o servidor)."""
+    global _TRAY_HWND
+    _STOP_EVENT.set()
+    hwnd = _TRAY_HWND
+    if hwnd and sys.platform == "win32":
         try:
-            _JANELA_ATIVA.destroy()
+            WM_CLOSE = 0x0010
+            user32 = ctypes.windll.user32
+            user32.PostMessageW.argtypes = [ctypes.c_void_p, wintypes.UINT, ctypes.c_size_t, ctypes.c_ssize_t]
+            user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
         except Exception:
             pass
-        _JANELA_ATIVA = None
-    if _BROWSER_PROC:
+    _TRAY_HWND = None
+
+
+def _run_win32_tray(url: str, ao_fechar=None):
+    """Cria ícone nativo na bandeja do Windows (Shell_NotifyIconW) e roda o loop de mensagens."""
+    global _TRAY_HWND
+
+    user32 = ctypes.windll.user32
+    shell32 = ctypes.windll.shell32
+    kernel32 = ctypes.windll.kernel32
+
+    LRESULT = ctypes.c_ssize_t
+    WPARAM = ctypes.c_size_t
+    LPARAM = ctypes.c_ssize_t
+    WNDPROC = ctypes.WINFUNCTYPE(LRESULT, ctypes.c_void_p, wintypes.UINT, WPARAM, LPARAM)
+
+    WM_DESTROY = 0x0002
+    WM_CLOSE = 0x0010
+    WM_COMMAND = 0x0111
+    WM_USER = 0x0400
+    WM_TRAYICON = WM_USER + 20
+    WM_LBUTTONDBLCLK = 0x0203
+    WM_RBUTTONUP = 0x0205
+    WM_CONTEXTMENU = 0x007B
+
+    NIM_ADD = 0x00000000
+    NIM_DELETE = 0x00000002
+    NIF_MESSAGE = 0x00000001
+    NIF_ICON = 0x00000002
+    NIF_TIP = 0x00000004
+
+    IMAGE_ICON = 1
+    LR_LOADFROMFILE = 0x0010
+    LR_DEFAULTSIZE = 0x0040
+    IDI_APPLICATION = 32512
+
+    MF_STRING = 0x0000
+    MF_SEPARATOR = 0x0800
+    TPM_RIGHTBUTTON = 0x0002
+    TPM_BOTTOMALIGN = 0x0020
+    TPM_LEFTALIGN = 0x0000
+
+    class WNDCLASSEXW(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", wintypes.UINT),
+            ("style", wintypes.UINT),
+            ("lpfnWndProc", WNDPROC),
+            ("cbClsExtra", ctypes.c_int),
+            ("cbWndExtra", ctypes.c_int),
+            ("hInstance", ctypes.c_void_p),
+            ("hIcon", ctypes.c_void_p),
+            ("hCursor", ctypes.c_void_p),
+            ("hbrBackground", ctypes.c_void_p),
+            ("lpszMenuName", wintypes.LPCWSTR),
+            ("lpszClassName", wintypes.LPCWSTR),
+            ("hIconSm", ctypes.c_void_p),
+        ]
+
+    class NOTIFYICONDATAW(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", wintypes.DWORD),
+            ("hWnd", ctypes.c_void_p),
+            ("uID", wintypes.UINT),
+            ("uFlags", wintypes.UINT),
+            ("uCallbackMessage", wintypes.UINT),
+            ("hIcon", ctypes.c_void_p),
+            ("szTip", wintypes.WCHAR * 128),
+        ]
+
+    kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+    kernel32.GetModuleHandleW.restype = ctypes.c_void_p
+    user32.DefWindowProcW.argtypes = [ctypes.c_void_p, wintypes.UINT, WPARAM, LPARAM]
+    user32.DefWindowProcW.restype = LRESULT
+    user32.RegisterClassExW.argtypes = [ctypes.POINTER(WNDCLASSEXW)]
+    user32.RegisterClassExW.restype = wintypes.ATOM
+    user32.UnregisterClassW.argtypes = [wintypes.LPCWSTR, ctypes.c_void_p]
+    user32.CreateWindowExW.argtypes = [
+        wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+        ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+    ]
+    user32.CreateWindowExW.restype = ctypes.c_void_p
+    user32.DestroyWindow.argtypes = [ctypes.c_void_p]
+    user32.LoadImageW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR, wintypes.UINT, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+    user32.LoadImageW.restype = ctypes.c_void_p
+    user32.LoadIconW.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    user32.LoadIconW.restype = ctypes.c_void_p
+    user32.DestroyIcon.argtypes = [ctypes.c_void_p]
+    user32.CreatePopupMenu.restype = ctypes.c_void_p
+    user32.AppendMenuW.argtypes = [ctypes.c_void_p, wintypes.UINT, ctypes.c_size_t, wintypes.LPCWSTR]
+    user32.SetMenuDefaultItem.argtypes = [ctypes.c_void_p, wintypes.UINT, wintypes.UINT]
+    user32.SetForegroundWindow.argtypes = [ctypes.c_void_p]
+    user32.TrackPopupMenu.argtypes = [
+        ctypes.c_void_p, wintypes.UINT, ctypes.c_int, ctypes.c_int,
+        ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p,
+    ]
+    user32.DestroyMenu.argtypes = [ctypes.c_void_p]
+    user32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
+    user32.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), ctypes.c_void_p, wintypes.UINT, wintypes.UINT]
+    user32.TranslateMessage.argtypes = [ctypes.POINTER(wintypes.MSG)]
+    user32.DispatchMessageW.argtypes = [ctypes.POINTER(wintypes.MSG)]
+    user32.PostQuitMessage.argtypes = [ctypes.c_int]
+    shell32.Shell_NotifyIconW.argtypes = [wintypes.DWORD, ctypes.POINTER(NOTIFYICONDATAW)]
+    shell32.Shell_NotifyIconW.restype = wintypes.BOOL
+
+    hinst = kernel32.GetModuleHandleW(None)
+    class_name = f"RnpToObsTray_{os.getpid()}_{threading.get_ident()}"
+
+    def _show_menu(hwnd):
+        hmenu = user32.CreatePopupMenu()
+        if not hmenu:
+            return
         try:
-            _BROWSER_PROC.terminate()
-        except Exception:
-            pass
-        _BROWSER_PROC = None
+            user32.AppendMenuW(hmenu, MF_STRING, _CMD_OPEN_CONTROL, "Abrir Painel no Navegador")
+            user32.AppendMenuW(hmenu, MF_STRING, _CMD_OPEN_TV, "Abrir Tela de Retorno (/tv)")
+            user32.AppendMenuW(hmenu, MF_STRING, _CMD_COPY_STAGE, "Copiar URL do Palco (/stage)")
+            user32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
+            user32.AppendMenuW(hmenu, MF_STRING, _CMD_EXIT, "Parar Servidor e Sair")
+            user32.SetMenuDefaultItem(hmenu, _CMD_OPEN_CONTROL, 0)
+            pt = wintypes.POINT()
+            user32.GetCursorPos(ctypes.byref(pt))
+            user32.SetForegroundWindow(hwnd)
+            user32.TrackPopupMenu(hmenu, TPM_LEFTALIGN | TPM_BOTTOMALIGN | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, None)
+        finally:
+            user32.DestroyMenu(hmenu)
 
+    def _wnd_proc(hwnd, msg, wparam, lparam):
+        if msg == WM_TRAYICON:
+            ev = lparam & 0xFFFF
+            if ev == WM_LBUTTONDBLCLK:
+                abrir_no_navegador(url)
+                return 0
+            if ev in (WM_RBUTTONUP, WM_CONTEXTMENU):
+                _show_menu(hwnd)
+                return 0
+        elif msg == WM_COMMAND:
+            cmd = wparam & 0xFFFF
+            if cmd == _CMD_OPEN_CONTROL:
+                abrir_no_navegador(url)
+                return 0
+            if cmd == _CMD_OPEN_TV:
+                abrir_no_navegador(f"{server_base_url()}/tv")
+                return 0
+            if cmd == _CMD_COPY_STAGE:
+                _copiar_texto_windows(f"{server_base_url()}/stage")
+                return 0
+            if cmd == _CMD_EXIT:
+                user32.DestroyWindow(hwnd)
+                return 0
+        elif msg == WM_CLOSE:
+            user32.DestroyWindow(hwnd)
+            return 0
+        elif msg == WM_DESTROY:
+            user32.PostQuitMessage(0)
+            return 0
+        return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
 
-def profile_dir() -> str:
-    """Mesmo perfil de antes: o dock guarda prefs no localStorage (aba ativa,
-    previews desligados), então a janela nativa precisa apontar para o mesmo
-    storage ou o operador recomeçaria do zero a cada abertura."""
-    base = os.environ.get('LOCALAPPDATA', os.path.dirname(os.path.abspath(__file__)))
-    return os.path.join(base, 'RNP_to_OBS_Profile')
+    wndproc_ref = WNDPROC(_wnd_proc)
+    wc = WNDCLASSEXW()
+    wc.cbSize = ctypes.sizeof(WNDCLASSEXW)
+    wc.lpfnWndProc = wndproc_ref
+    wc.hInstance = hinst
+    wc.lpszClassName = class_name
+    if not user32.RegisterClassExW(ctypes.byref(wc)):
+        raise OSError("Falha ao registrar classe Win32 da bandeja.")
 
+    hwnd = user32.CreateWindowExW(0, class_name, "RNP to OBS Tray", 0, 0, 0, 0, 0, None, None, hinst, None)
+    if not hwnd:
+        user32.UnregisterClassW(class_name, hinst)
+        raise OSError("Falha ao criar janela oculta da bandeja.")
 
-def abrir_janela_pywebview(url=SERVER_URL, ao_fechar=None):
-    """Abre a janela nativa e bloqueia até ela fechar.
+    ico_file = _icon_path()
+    hicon = None
+    owns_icon = False
+    if ico_file:
+        hicon = user32.LoadImageW(None, ico_file, IMAGE_ICON, 0, 0, LR_LOADFROMFILE | LR_DEFAULTSIZE)
+        owns_icon = bool(hicon)
+    if not hicon:
+        hicon = user32.LoadIconW(None, ctypes.c_void_p(IDI_APPLICATION))
 
-    ImportError/RuntimeException propagam: o chamador decide o fallback.
-    O ícone da janela é o do executável quando empacotado (pywebview não recebe
-    icon por janela); em desenvolvimento herda o ícone do pythonw.
-    """
-    global _JANELA_ATIVA
-    import webview
-    _aplicar_args_webview2()
-    api = _AppApi(lambda: _JANELA_ATIVA)
-    janela = webview.create_window(
-        title=JANELA_TITULO, url=url,
-        width=JANELA_SIZE[0], height=JANELA_SIZE[1],
-        min_size=JANELA_MIN,
-        js_api=api,
-    )
-    _JANELA_ATIVA = janela
+    nid = NOTIFYICONDATAW()
+    nid.cbSize = ctypes.sizeof(NOTIFYICONDATAW)
+    nid.hWnd = hwnd
+    nid.uID = 1
+    nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP
+    nid.uCallbackMessage = WM_TRAYICON
+    nid.hIcon = hicon
+    nid.szTip = f"{TRAY_TOOLTIP} (porta {_resolve_port()})"[:127]
 
-    def _ao_fechar_interno():
-        global _JANELA_ATIVA
-        _JANELA_ATIVA = None
+    shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(nid))
+    _TRAY_HWND = hwnd
+    try:
+        msg = wintypes.MSG()
+        while not _STOP_EVENT.is_set() and user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            user32.TranslateMessage(ctypes.byref(msg))
+            user32.DispatchMessageW(ctypes.byref(msg))
+    finally:
+        _TRAY_HWND = None
+        shell32.Shell_NotifyIconW(NIM_DELETE, ctypes.byref(nid))
+        if owns_icon and hicon:
+            user32.DestroyIcon(hicon)
+        user32.UnregisterClassW(class_name, hinst)
         if ao_fechar:
             ao_fechar()
 
-    janela.events.closed += _ao_fechar_interno
-    # private_mode=False + storage_path: persiste o localStorage do dock.
-    webview.start(private_mode=False, storage_path=profile_dir())
 
-
-def find_browser_app() -> str:
-    candidates = [
-        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
-        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-        os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\Edge\Application\msedge.exe"),
-        os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
-        "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-        shutil.which("microsoft-edge") or "",
-        shutil.which("google-chrome") or "",
-        shutil.which("chromium") or "",
-    ]
-    for c in candidates:
-        if c and os.path.exists(c):
-            return c
-    return ""
-
-
-def abrir_janela_navegador(url=SERVER_URL, ao_fechar=None):
-    """Caminho legado (Edge/Chrome --app=): fallback quando não há backend nativo."""
-    global _BROWSER_PROC
-    browser = find_browser_app()
-    os.makedirs(profile_dir(), exist_ok=True)
-    if not browser:
-        import webbrowser
-        webbrowser.open(url)
-        return
-    proc = subprocess.Popen([
-        browser,
-        f"--app={url}",
-        f"--window-size={JANELA_SIZE[0]},{JANELA_SIZE[1]}",
-        f"--user-data-dir={profile_dir()}",
-        '--disable-features=' + ','.join(['Translate'] + KEEP_ALIVE_FEATURES),
-        "--app-id=rnp_to_obs_control",
-        "--no-first-run",
-        "--disable-default-apps",
-        # Sem isto, minimizar o painel no fallback suspende o renderer e o audio
-        # local para — o mesmo motivo que ja foi resolvido na rota nativa.
-        *KEEP_ALIVE_FLAGS,
-    ])
-    _BROWSER_PROC = proc
-    proc.wait()
-    _BROWSER_PROC = None
-    if ao_fechar:
-        ao_fechar()
-
-
-def launch_app_window(ao_fechar=None):
-    """Janela nativa primeiro; qualquer falha de backend cai no navegador."""
+def launch_app_window(ao_fechar=None, open_browser: bool = True):
+    """Abre o painel no navegador padrão e mantém a bandeja ativa até o encerramento."""
+    _STOP_EVENT.clear()
+    url = f"{server_base_url()}/control"
+    if open_browser:
+        abrir_no_navegador(url)
+    if sys.platform == "win32":
+        try:
+            _run_win32_tray(url, ao_fechar=ao_fechar)
+            return
+        except Exception:
+            pass
     try:
-        abrir_janela_pywebview(SERVER_URL, ao_fechar)
-    except Exception:
-        abrir_janela_navegador(SERVER_URL, ao_fechar)
+        while not _STOP_EVENT.wait(0.5):
+            pass
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if ao_fechar:
+            ao_fechar()

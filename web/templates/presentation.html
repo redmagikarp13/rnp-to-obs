@@ -1,0 +1,35 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body {
+            width: 100vw;
+            height: 100vh;
+            background: transparent !important;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+    </style>
+</head>
+<body>
+    <img id="presImg" src="/raw_frame/presentation">
+    <script>
+        const img = document.getElementById('presImg');
+        function updatePres() {
+            if (img) img.src = '/raw_frame/presentation?t=' + Date.now();
+        }
+        setInterval(updatePres, 66);
+        updatePres();
+    </script>
+</body>
+</html>

@@ -142,6 +142,31 @@ class GuardInatividadeTests(unittest.TestCase):
         self.assertFalse(res['votoVerificar'], 'O guard NUNCA pode clicar em "Verificar" dentro de um contêiner de enquete!')
         self.assertEqual(res['inactivityCount'], 0)
 
+    def test_modal_erro_microfone_clica_somente_ouvir_automaticamente(self):
+        html = """<!DOCTYPE html>
+<html lang="pt-BR"><body>
+  <div id="layout">
+    <div id="presentationContainer"><p>slides</p></div>
+    <div role="dialog" class="modal">
+      <h4>HOUVE UM PROBLEMA COM SEUS DISPOSITIVOS DE MÍDIA</h4>
+      <p>Precisamos de acesso ao seu microfone</p>
+      <button onclick="window._somenteOuvir = true; this.closest('[role=dialog]').remove()">Somente ouvir</button>
+      <button onclick="window._tentarNovamente = true">Tentar Novamente</button>
+    </div>
+  </div>
+</body></html>"""
+        async def script(page):
+            await page.wait_for_function('() => window._somenteOuvir === true', timeout=4000)
+            return await page.evaluate('''() => ({
+                somenteOuvir: !!window._somenteOuvir,
+                tentarNovamente: !!window._tentarNovamente,
+                cliques: window._rnpAudioListenOnlyClicked || 0,
+            })''')
+        res = self._rodar(html, script)
+        self.assertTrue(res['somenteOuvir'])
+        self.assertFalse(res['tentarNovamente'])
+        self.assertGreaterEqual(res['cliques'], 1)
+
 
 if __name__ == '__main__':
     unittest.main()

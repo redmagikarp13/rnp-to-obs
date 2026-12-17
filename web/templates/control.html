@@ -1,0 +1,942 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>RNP to OBS - Painel de Controle</title>
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="icon" type="image/png" href="/app_icon.png">
+    <link rel="stylesheet" href="/assets/fonts.css">
+    <!-- Design system do dock: tokens + base migrado + componentes + shell. -->
+    <link rel="stylesheet" href="/assets/dock.css?v=__TPL_DOCK_ASSET_VERSION__">
+</head>
+<body class="theme-__TPL_STATE_CONTROL_THEME__">
+    <div class="dock-statusbar" id="dockStatusbar">
+        <h1><span>RNP to OBS</span>__TPL_IFES_LOGO__</h1>
+        <span id="statusBadge" class="badge disconnected">● Desconectado</span>
+        <span id="shieldBadge" class="badge" title="Blindagem anti-inatividade: confirma sozinho o modal de verificação da RNP">🛡️ Anti-Inatividade</span>
+        <span class="dock-statusbar-fps"><span id="dockFps">--</span> fps</span>
+        <span class="connection-meter-wrap">
+            <button type="button" class="connection-meter" id="connectionMeter" data-level="unknown"
+                    aria-label="Qualidade da conexão RNP: sem dados" aria-describedby="connectionDetails"
+                    aria-expanded="false" aria-controls="connectionDetails">
+                <span class="connection-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                <span>RNP <span id="connectionLabel">Sem dados</span></span>
+                <span id="connectionRtt" class="connection-rtt"></span>
+            </button>
+            <span id="connectionDetails" class="connection-details" role="tooltip">
+                Qualidade da mídia recebida da RNP. Aguardando estatísticas WebRTC.
+            </span>
+        </span>
+        <label class="dock-statusbar-theme" for="selControlTheme">Tema:
+            <select id="selControlTheme" onchange="changeControlTheme(this.value)">
+                <option value="broadcast" __TPL_SEL_TH_BROADCAST__>Broadcast</option>
+                <option value="ifes" __TPL_SEL_TH_IFES__>Ifes</option>
+            </select>
+        </label>
+        <button type="button" id="btnPerfMode" class="btn btn-ctrl" data-mode="__TPL_STATE_PERFORMANCE_MODE__"
+                onclick="togglePerformanceMode()"
+                title="Modo Econômico: limita o vídeo a 720p/15fps, reduz a cadência de sincronização e desliga os previews — para rodar leve em notebooks/máquinas fracas">⚡ <span id="perfModeLabel">__TPL_PERF_MODE_LABEL__</span></button>
+        <span class="dock-bar-right">
+        <span class="dock-bar-config">
+            <button id="btnBarSave" class="btn btn-ctrl" onclick="saveAllConfigurations()" title="Salvar todas as configurações em disco">Salvar</button>
+            <button id="btnBarReload" class="btn btn-ctrl" onclick="loadAllConfigurations()" title="Recarregar configurações do disco">Recarregar</button>
+            <button id="btnBarDefaults" class="btn btn-ctrl" onclick="resetAllConfigurations()" title="Restaurar configurações padrão">Padrões</button>
+        </span>
+        <span id="saveToast" class="badge" style="display:none">Salvo!</span>
+        <button id="btnBarRestart" onclick="restartBridge()" class="btn btn-ctrl" title="Reiniciar a ponte: reset completo e reconectar (recupera quando 'Conectar' não sobe)">↻ Reiniciar</button>
+        <button onclick="handleExitApplication()" class="btn btn-danger" title="Desconectar da sala e encerrar o servidor e aplicativo">Parar</button>
+        <span class="dock-connect-wrap">
+            <button id="btnConnectMenu" class="btn btn-ctrl" aria-expanded="false" aria-controls="connectPopover" title="Configuração de conexão com a sala RNP">Conexões ▾</button>
+            <div class="dock-popover" id="connectPopover" hidden>
+    <div class="card" id="connectPanelCard">
+        <div class="input-group">
+            <label>URL da Sala RNP:</label>
+            <input type="text" id="roomUrl" value="__TPL_STATE_ROOM_URL__" onchange="autoSaveField('room_url', this.value)">
+        </div>
+        <div class="form-row">
+            <div class="input-group">
+                <label>Nome do Convidado:</label>
+                <input type="text" id="userName" value="__TPL_STATE_USER_NAME__" onchange="autoSaveField('user_name', this.value)">
+            </div>
+            <div class="input-group">
+                <label>E-mail:</label>
+                <input type="email" id="userEmail" value="__TPL_STATE_USER_EMAIL__" onchange="autoSaveField('user_email', this.value)">
+            </div>
+        </div>
+    <!-- INTEGRAÇÃO COM YOUTUBE LIVE CHAT -->
+    <div class="card" >
+        <div class="section-title">
+            <span style="display: flex; align-items: center; gap: 6px">
+                <span>🔴 YouTube Live Chat</span>
+            </span>
+            <div id="ytStatusBadge" class="badge disconnected" style="font-size: 10.5px">● Desconectado</div>
+        </div>
+        <div class="input-group">
+            <label>Link ou ID da Transmissão do YouTube:</label>
+            <input type="text" id="ytUrl" placeholder="Ex: https://youtube.com/live/xxxx ou watch?v=xxxx" value="__TPL_STATE_YOUTUBE_URL__" onchange="autoSaveField('youtube_url', this.value)">
+        </div>
+        <div style="margin-top: 8px; margin-bottom: 8px; display: flex; align-items: center; gap: 8px">
+            <input type="checkbox" id="chkYtAutoConnect" __TPL_CHK_YT_AUTO_CONNECT__ onchange="autoSaveField('youtube_auto_connect', this.checked)" style="width: 16px; height: 16px; cursor: pointer">
+            <label for="chkYtAutoConnect" style="margin: 0; font-size: 12px; cursor: pointer; user-select: none">
+                Conectar chat do YouTube automaticamente ao conectar à sala
+            </label>
+        </div>
+        <div class="actions">
+            <button id="btnYtConnect" class="btn btn-danger" style="flex:1" onclick="handleYtConnect()">▶️ Integrar Chat do YouTube</button>
+            <button id="btnYtDisconnect" class="btn btn-ctrl" onclick="handleYtDisconnect()">⏹ Parar</button>
+        </div>
+    </div>
+        <div class="actions">
+            <button id="btnConnect" class="btn btn-primary" onclick="handleConnect()">⚡ Conectar à RNP</button>
+            <button id="btnDisconnect" class="btn btn-danger" onclick="handleDisconnect()">⏹ Desconectar</button>
+        </div>
+        <div class="log-box" id="logBox">> Pronto para conectar.</div>
+    </div>
+
+    <!-- 🎭 PRESETS DE CENA AO VIVO (SLIDES + CÂMERAS) -->
+            </div>
+        </span>
+        </span>
+    </div>
+    <div class="dock-monitor-fixed">
+    <div class="card" style="padding: 10px 14px">
+        <div class="monitor-head">
+            <span style="font-weight: 800; font-size: 12.5px; display: flex; align-items: center; gap: 6px">
+                <span class="live-pulse-dot"></span>
+                <span class="monitor-title-text">Monitor de Fontes em Tempo Real</span>
+            </span>
+            <span id="healthHeartbeat" style="font-size: 10.5px; font-family: monospace">● Ativo (500ms)</span>
+        </div>
+
+        <div class="sources-health-grid">
+            <div class="source-health-pill" id="healthPillRnp">
+                <span class="pill-dot disconnected" id="dotRnp"></span>
+                <div class="pill-info">
+                    <span class="pill-name">Sala RNP</span>
+                    <span class="pill-state" id="healthStateRnp">Desconectado</span>
+                </div>
+            </div>
+
+            <div class="source-health-pill" id="healthPillSlides">
+                <span class="pill-dot disconnected" id="dotSlides"></span>
+                <div class="pill-info">
+                    <span class="pill-name">Apresentação</span>
+                    <span class="pill-state" id="healthStateSlides">Sem Slides</span>
+                </div>
+            </div>
+
+            <div class="source-health-pill" id="healthPillCams">
+                <span class="pill-dot disconnected" id="dotCams"></span>
+                <div class="pill-info">
+                    <span class="pill-name">Webcams</span>
+                    <span class="pill-state" id="healthStateCams">0 Câmeras</span>
+                </div>
+            </div>
+
+            <div class="source-health-pill" id="healthPillLibras">
+                <span class="pill-dot disconnected" id="dotLibras"></span>
+                <div class="pill-info">
+                    <span class="pill-name">Libras</span>
+                    <span class="pill-state" id="healthStateLibras">Nenhum</span>
+                </div>
+            </div>
+
+            <div class="source-health-pill" id="healthPillYt">
+                <span class="pill-dot disconnected" id="dotYt"></span>
+                <div class="pill-info">
+                    <span class="pill-name">YouTube Chat</span>
+                    <span class="pill-state" id="healthStateYt">Desconectado</span>
+                </div>
+            </div>
+
+            <div class="source-health-pill" id="healthPillAudio">
+                <span class="pill-dot disconnected" id="dotAudio"></span>
+                <div class="pill-info">
+                    <span class="pill-name">Áudio PCM</span>
+                    <span class="pill-state" id="healthStateAudio">Standby</span>
+                </div>
+            </div>
+        </div>
+        
+        <!-- BANNER DE EVENTO / NOTIFICAÇÃO AO VIVO (EX: NOVA CÂMERA ENTROU / SAIU) -->
+        <div id="liveSourceEventBanner" style="display: none; margin-top: 8px; padding: 6px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 700; align-items: center; gap: 6px"></div>
+    </div>
+
+    <!-- SALVAR / CARREGAR CONFIGURAÇÕES -->
+    </div>
+    <nav class="dock-tabs" id="dockTabs" role="tablist" aria-label="Seções do dock">
+        <button class="dock-tab is-active" role="tab" aria-selected="true" data-tab="conexao" title="Conexão &amp; Fontes" aria-label="Conexão"><span class="tab-icon" aria-hidden="true">⚡</span></button>
+        <button class="dock-tab" role="tab" aria-selected="false" data-tab="palco" title="Palco, Slides, Libras &amp; Enquete" aria-label="Palco"><span class="tab-icon" aria-hidden="true">🎬</span></button>
+        <button class="dock-tab" role="tab" aria-selected="false" data-tab="cameras" title="Câmeras Sincronizadas" aria-label="Câmeras"><span class="tab-icon" aria-hidden="true">🎥</span></button>
+        <button class="dock-tab" role="tab" aria-selected="false" data-tab="audio" title="Áudio &amp; Mixer OBS" aria-label="Áudio"><span class="tab-icon" aria-hidden="true">🔊</span></button>
+        <button class="dock-tab" role="tab" aria-selected="false" data-tab="chat" title="Chat ao Vivo (RNP &amp; YouTube)" aria-label="Chat"><span class="tab-icon" aria-hidden="true">💬</span></button>
+    </nav>
+    <div class="dock-mosaico" id="dockMosaico" data-block-order="__TPL_DOCK_ORDER_CSV__">
+    <section class="dock-bloco" data-bloco="mixer" data-cat="audio" data-span="2" data-rows="2">
+        <div class="dock-bloco-head">
+            <span class="dock-bloco-move">
+                <button class="dock-move" data-move="-1" title="Mover bloco para a esquerda" aria-label="Mover bloco mixer para a esquerda">‹</button>
+                <button class="dock-move" data-move="1" title="Mover bloco para a direita" aria-label="Mover bloco mixer para a direita">›</button>
+            </span>
+        </div>
+    <div class="card" id="audioDockCard">
+        <div class="section-title">
+            <span style="display: flex; align-items: center; gap: 8px">
+                <span>🔊</span> Transmissão de Áudio da Sala & Mixer OBS
+            </span>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap">
+                <button class="btn-ctrl" onclick="testAudioVuMeter()" style="font-size: 11.5px; padding: 4px 10px" title="Testar animação de todos os medidores de áudio">
+                    🧪 Testar Medidores
+                </button>
+            </div>
+        </div>
+
+        <!-- Informação do Mixer Unificado -->
+        <div class="mixer-info">
+            <div style="display: flex; align-items: center; gap: 8px; font-size: 12px">
+                <span class="source-health-dot ok"></span>
+                <span><strong>Mixer Broadcast:</strong> Medidores verticais calibrados para cada fonte. O master geral sai pelo <strong>/stage</strong> (PCM Float32 48kHz) — marque "Controlar áudio via OBS" nessa fonte.</span>
+            </div>
+            <span class="badge connected" style="font-size: 11px">OBS: /stage</span>
+        </div>
+
+        <!-- SENSIBILIDADE DA DETECÇÃO DE FALA: recolhido por padrão (ajuste raro,
+             não operação; no card fixo ele não pode empurrar as abas da dobra). -->
+        <details class="dock-advanced">
+            <summary>Sensibilidade da detecção de fala</summary>
+            <div style="border: 1px solid; border-radius: 8px; padding: 9px 12px; margin-top: 8px; margin-bottom: 12px">
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+                    <label for="speakThreshold" style="font-size: 11.5px; font-weight: 700">Limiar (0,005 a 0,5)</label>
+                    <input type="number" id="speakThreshold" min="0.005" max="0.5" step="0.005"
+                           value="__TPL_STATE_SPEAK_PEAK_THRESHOLD__" onchange="saveSpeakThreshold(this)"
+                           style="width: 96px">
+                    <span id="speakThresholdHint" style="font-size: 11px">
+                        Pico mínimo do microfone para marcar alguém como falando.
+                    </span>
+                </div>
+                <div style="font-size: 10.5px; margin-top: 6px; line-height: 1.55">
+                    O indicador acende pouco enquanto a pessoa fala? <strong>Baixe</strong> o valor.
+                    Acende sozinho com ruído da sala? <strong>Aumente</strong>.
+                    Referência medida em sala real: silêncio ≈ 0,001 · fala ≈ 0,02 a 0,15.
+                    Vale para o indicador na name-tag e para os chips de voz de quem fala sem câmera.
+                </div>
+            </div>
+        </details>
+
+        <!-- MESA DE SOM BROADCAST COM MEDIDORES VERTICAIS -->
+        <div class="audio-mixer-rack" id="audioMixerRack">
+            <!-- CANAL MASTER (GERAL) -->
+            <div class="audio-channel-strip master-channel" id="channelStripMaster">
+                <div class="channel-header">
+                    <span style="font-size: 18px">🎛️</span>
+                    <span class="channel-title">Master Geral</span>
+                    <span class="channel-tag" >OBS: /stage</span>
+                </div>
+
+                <div class="channel-meter-box">
+                    <div class="meter-scale-vertical">
+                        <span style="font-weight:bold">0</span>
+                        <span >-3</span>
+                        <span >-6</span>
+                        <span>-12</span>
+                        <span>-20</span>
+                        <span>-30</span>
+                        <span>-40</span>
+                        <span>-60</span>
+                    </div>
+                    <div class="vu-track-vertical">
+                        <div class="vu-fill-vertical" id="vuMasterBar"></div>
+                        <div class="vu-peak-vertical" id="vuMasterPeak"></div>
+                    </div>
+                </div>
+
+                <div class="meter-db-readout" id="vuMasterDbText">-∞ dB (0%)</div>
+
+                <div class="channel-tag" title="O master é reproduzido pela fonte /stage no OBS">Master via /stage</div>
+
+                <div class="channel-fader-box">
+                    <div style="display:flex; justify-content:space-between; width:100%; font-size:10px">
+                        <span>Vol:</span>
+                        <span id="lblMasterVol">100%</span>
+                    </div>
+                    <input type="range" id="rngMasterVol" min="0" max="1.5" step="0.05" value="1" style="width:100%; cursor:pointer" oninput="updateMasterVol(this.value)">
+                    <button class="btn-ctrl" id="btnMuteMaster" style="width:100%; padding:3px 6px; font-size:10.5px; margin-top:2px" onclick="toggleMasterMute()">
+                        🔊 Ativo
+                    </button>
+                </div>
+            </div>
+
+            <!-- FONTES INDIVIDUAIS (GERADAS DINAMICAMENTE PARA CADA CÂMERA / PARTICIPANTE) -->
+            <!-- Medidores (VU) das fontes individuais: DESLIGADOS por padrão. Sem eles
+                 o dock nem abre o /ws/peaks_out (~16 msg/s) e o poll de /api/media cai
+                 de 500 ms para 3 s - ver web/audio-mixer.js (window.RnpMeters). O texto
+                 do botão já nasce no estado padrão para não piscar rótulo errado. -->
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 6px">
+                <span style="font-size: 11px; opacity: 0.85">Medidores de nível (VU) das fontes individuais — desligados para poupar CPU</span>
+                <button id="btnToggleMeters" class="btn-ctrl" style="padding: 5px 10px; font-size: 11.5px; border-radius: 6px" onclick="RnpMeters.toggle()">Ligar medidores</button>
+            </div>
+
+            <div id="individualChannelsContainer" style="display: flex; gap: 12px; align-items: stretch"></div>
+
+            <!-- PLACEHOLDER QUANDO NÃO HÁ FONTES ADICIONAIS -->
+            <div class="audio-channel-strip" id="noIndividualChannelsPlaceholder" style="border-style: dashed; opacity: 0.7; justify-content: center; min-width: 140px; text-align: center">
+                <span style="font-size: 24px; margin-bottom: 6px">🎙️</span>
+                <span style="font-size: 11px; font-weight: 700">Fontes Individuais</span>
+                <p style="font-size: 10px; margin-top: 4px; line-height: 1.3">Aguardando participantes entrarem com câmera/voz na sala RNP.</p>
+            </div>
+        </div>
+
+        <!-- Monitor Local de Áudio (Para ouvir ou mutar no computador da live) -->
+        <div class="audio-monitor-controls-bar" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap">
+            <div style="display: flex; align-items: center; gap: 10px">
+                <button id="btnMuteMonitor" class="btn-ctrl" style="padding: 6px 12px; font-size: 12px; border-radius: 6px" onclick="toggleMonitorMute()">
+                    🔊 <span id="lblMonitorStatus">Monitor Local: Ligado</span>
+                </button>
+                <div style="display: flex; align-items: center; gap: 6px">
+                    <span style="font-size: 11.5px; font-weight: 600">Volume Local:</span>
+                    <input type="range" id="rngMonitorVol" min="0" max="1" step="0.05" value="1" style="width: 85px; cursor: pointer" oninput="updateMonitorVol(this.value)">
+                </div>
+            </div>
+            <div class="audio-obs-tip" style="font-size: 11px">
+                💡 <em>Dica OBS: Cole a URL em uma Fonte de Navegador e marque "Controlar áudio via OBS" nas propriedades.</em>
+            </div>
+        </div>
+    </div>
+    </section>
+    <section class="dock-bloco" data-bloco="fontes" data-cat="conexao" data-span="2" data-rows="2">
+        <div class="dock-bloco-head">
+            <span class="dock-bloco-move">
+                <button class="dock-move" data-move="-1" title="Mover bloco para a esquerda" aria-label="Mover bloco fontes para a esquerda">‹</button>
+                <button class="dock-move" data-move="1" title="Mover bloco para a direita" aria-label="Mover bloco fontes para a direita">›</button>
+            </span>
+        </div>
+    <div class="card" style="padding: 12px 14px">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; flex-wrap: wrap; gap: 6px">
+            <div style="display: flex; align-items: center; gap: 8px">
+                <span style="font-size: 16px">🔗</span>
+                <div>
+                    <strong style="font-size: 13px">Fontes para o OBS Studio (Montagem Prévia de Cenas)</strong>
+                    <div style="font-size: 11px">Copie os links abaixo e adicione no OBS como <strong>Navegador (Browser Source)</strong> a qualquer momento:</div>
+                </div>
+            </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 8px">
+            <!-- Enquete -->
+            <button class="btn-copy" style="justify-content: flex-start; text-align: left; padding: 8px 10px" onclick="copyUrl('/poll', this)" title="Copiar URL da Enquete (1920x1080 transparente)">
+                <span style="font-size: 18px; margin-right: 6px">📊</span>
+                <div style="line-height: 1.2">
+                    <div style="font-weight: 800; font-size: 11.5px">Enquete / Votação</div>
+                    <div style="font-size: 10px; opacity: 0.8; font-family: monospace">/poll (1920x1080)</div>
+                </div>
+            </button>
+
+            <!-- Palco Composto -->
+            <button class="btn-copy" style="justify-content: flex-start; text-align: left; padding: 8px 10px" onclick="copyUrl('/stage', this)" title="Copiar URL do Palco Composto (1920x1080)">
+                <span style="font-size: 18px; margin-right: 6px">🎭</span>
+                <div style="line-height: 1.2">
+                    <div style="font-weight: 800; font-size: 11.5px">Palco Composto</div>
+                    <div style="font-size: 10px; opacity: 0.8; font-family: monospace">/stage (1920x1080)</div>
+                </div>
+            </button>
+
+            <!-- Janela Libras -->
+            <button class="btn-copy" style="justify-content: flex-start; text-align: left; padding: 8px 10px" onclick="copyUrl('/libras', this)" title="Copiar URL da Janela de Libras (PIP)">
+                <span style="font-size: 18px; margin-right: 6px">🤟</span>
+                <div style="line-height: 1.2">
+                    <div style="font-weight: 800; font-size: 11.5px">Janela de Libras</div>
+                    <div style="font-size: 10px; opacity: 0.8; font-family: monospace">/libras (PIP / Paritária)</div>
+                </div>
+            </button>
+
+            <!-- Chat Feed -->
+            <button class="btn-copy" style="justify-content: flex-start; text-align: left; padding: 8px 10px" onclick="copyUrl('/chat', this)" title="Copiar URL do Feed de Chat RNP + YouTube">
+                <span style="font-size: 18px; margin-right: 6px">💬</span>
+                <div style="line-height: 1.2">
+                    <div style="font-weight: 800; font-size: 11.5px">Feed de Chat (RNP+YT)</div>
+                    <div style="font-size: 10px; opacity: 0.8; font-family: monospace">/chat (Transparente)</div>
+                </div>
+            </button>
+
+            <!-- Chat Destaque -->
+            <button class="btn-copy" style="justify-content: flex-start; text-align: left; padding: 8px 10px" onclick="copyUrl('/chat/featured', this)" title="Copiar URL do Destaque de Mensagem">
+                <span style="font-size: 18px; margin-right: 6px">⭐</span>
+                <div style="line-height: 1.2">
+                    <div style="font-weight: 800; font-size: 11.5px">Chat em Destaque</div>
+                    <div style="font-size: 10px; opacity: 0.8; font-family: monospace">/chat/featured (Lower Third)</div>
+                </div>
+            </button>
+
+            <!-- Grid de Câmeras -->
+            <button class="btn-copy" style="justify-content: flex-start; text-align: left; padding: 8px 10px" onclick="copyUrl('/cameras/grid', this)" title="Copiar URL do Grid Dinâmico de Webcams">
+                <span style="font-size: 18px; margin-right: 6px">👥</span>
+                <div style="line-height: 1.2">
+                    <div style="font-weight: 800; font-size: 11.5px">Grid de Câmeras</div>
+                    <div style="font-size: 10px; opacity: 0.8; font-family: monospace">/cameras/grid (1920x1080)</div>
+                </div>
+            </button>
+
+            <!-- Tela de Participantes (TV) -->
+            <button class="btn-copy" style="justify-content: flex-start; text-align: left; padding: 8px 10px" onclick="copyUrl('/tv', this)" title="Copiar URL da Tela de Participantes (TV): spotlight em quem está focado, Libras fora; ?chat=0 oculta a mensagem destacada">
+                <span style="font-size: 18px; margin-right: 6px">📺</span>
+                <div style="line-height: 1.2">
+                    <div style="font-weight: 800; font-size: 11.5px">Tela de Participantes (TV)</div>
+                    <div style="font-size: 10px; opacity: 0.8; font-family: monospace">/tv (spotlight + chat ?chat=0)</div>
+                </div>
+            </button>
+
+            <!-- Slides / Apresentação -->
+            <button class="btn-copy" style="justify-content: flex-start; text-align: left; padding: 8px 10px" onclick="copyUrl('/presentation', this)" title="Copiar URL dos Slides da Apresentação">
+                <span style="font-size: 18px; margin-right: 6px">📽️</span>
+                <div style="line-height: 1.2">
+                    <div style="font-weight: 800; font-size: 11.5px">Slides Apresentação</div>
+                    <div style="font-size: 10px; opacity: 0.8; font-family: monospace">/presentation (Slides Puros)</div>
+                </div>
+            </button>
+
+            <!-- O master de áudio agora vem do /stage (ver botão "Palco Composto");
+                 os áudios individuais ficam no rack de áudio abaixo, com link próprio. -->
+        </div>
+    </div>
+        <div class="card" id="lanAccessCard" style="padding: 12px 14px; margin-top: 8px">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap">
+                <div style="display: flex; align-items: center; gap: 8px">
+                    <span style="font-size: 16px">🌐</span>
+                    <div>
+                        <strong style="font-size: 12.5px">Acesso por outra máquina (LAN)</strong>
+                        <div style="font-size: 11px; opacity: 0.85">Abra /tv, /stage, /control etc. em outro computador da mesma rede (TV, notebook, celular).</div>
+                    </div>
+                </div>
+                <label style="margin: 0; display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12px; font-weight: 700">
+                    <input type="checkbox" id="chkLanAccess" __TPL_CHK_LAN_ACCESS__ onchange="toggleLanAccess(this.checked)" style="width: 16px; height: 16px; cursor: pointer">
+                    <span id="lblLanAccess">__TPL_LAN_ACCESS_LABEL__</span>
+                </label>
+            </div>
+            <div id="lanUrlBox" class="lan-url-box" style="display: __TPL_LAN_BOX_DISPLAY__">
+                <div style="font-size: 11px; font-weight: 800; margin-bottom: 6px">📺 Use estes links na outra máquina:</div>
+                <div style="display: flex; flex-direction: column; gap: 4px; font-family: monospace; font-size: 11.5px">
+                    <button class="btn-copy" style="justify-content: flex-start; text-align: left; padding: 6px 10px" onclick="copyLanUrl('/tv', this)">📺 Tela de Participantes (TV) — <span id="lanUrlTv">__TPL_LAN_URL_TV__</span></button>
+                    <button class="btn-copy" style="justify-content: flex-start; text-align: left; padding: 6px 10px" onclick="copyLanUrl('/control', this)">🎛️ Painel de Controle — <span id="lanUrlControl">__TPL_LAN_URL_CONTROL__</span></button>
+                </div>
+                <div style="font-size: 10.5px; opacity: 0.85; margin-top: 8px; line-height: 1.4" id="lanHint">💡 Se não abrir, libere a porta __TPL_LAN_PORT__ no Firewall do Windows desta máquina (veja o aviso ao lado). Trocar este ajuste exige <strong>reiniciar o app</strong>.</div>
+            </div>
+        </div>
+        <!-- AJUSTES DE ENERGIA DO WINDOWS. O slider "Melhor desempenho" só troca o
+             overlay AC: ele NÃO cobre estado mínimo do processador, ASPM, suspensão
+             seletiva USB nem o MMCSS — que são justamente os que afetam áudio em tempo
+             real. Fica como tutorial (e não ação automática) porque é mudança de
+             máquina inteira, exige admin e não cabe à ponte decidir por ela. -->
+        <div class="card" id="energiaCard" style="padding: 12px 14px; margin-top: 8px">
+            <details class="dock-advanced">
+                <summary>⚡ Áudio trava em segundo plano? Ajustes de energia do Windows</summary>
+                <div class="energia-tut">
+                    <p>
+                        <strong>Diagnóstico medido nesta máquina:</strong> o modo
+                        <em>Melhor desempenho</em> foi aplicado (overlay AC), mas o plano clássico
+                        continua <strong>Equilibrado</strong> e três ajustes que afetam áudio em
+                        tempo real seguem no padrão — estado mínimo do processador em
+                        <strong>5%</strong>, <strong>ASPM em máximo</strong> e
+                        <strong>NetworkThrottlingIndex = 10</strong>. Há também interface
+                        <strong>Focusrite USB Audio</strong> e captura <strong>ezcap U3</strong>,
+                        então a suspensão seletiva USB importa.
+                    </p>
+                    <p class="energia-aviso">
+                        Tudo abaixo exige <strong>PowerShell ou CMD como Administrador</strong>.
+                        Rode o grupo <strong>2</strong> primeiro e <strong>anote os valores</strong>:
+                        parte destes ajustes fica oculta e o valor original varia por máquina.
+                    </p>
+
+                    <div class="energia-grupo">
+                        <h5>1 · Revelar os ajustes ocultos <span>só na primeira vez</span></h5>
+                        <p>O <code>powercfg</code> esconde boost, core parking e USB. Sem isto você não consegue ler nem conferir os grupos 3 e 4.</p>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>powercfg -attributes SUB_PROCESSOR be337238-0d82-4146-a960-4f3749d470c7 -ATTRIB_HIDE</code></button>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>powercfg -attributes SUB_PROCESSOR 0cc5b647-c1df-4637-891a-dec35c318583 -ATTRIB_HIDE</code></button>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>powercfg -attributes SUB_USB 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 -ATTRIB_HIDE</code></button>
+                    </div>
+
+                    <div class="energia-grupo">
+                        <h5>2 · Ler o estado atual <span>anote antes de mudar</span></h5>
+                        <p>Os valores aparecem como <code>0x...</code>: o primeiro é <strong>CA</strong> (na tomada) e o segundo <strong>CC</strong> (na bateria).</p>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>powercfg /query SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMIN</code></button>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>powercfg /query SCHEME_CURRENT SUB_PROCESSOR PERFBOOSTMODE</code></button>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>powercfg /query SCHEME_CURRENT SUB_PROCESSOR CPMINCORES</code></button>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>powercfg /query SCHEME_CURRENT SUB_PCIEXPRESS</code></button>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>powercfg /query SCHEME_CURRENT SUB_USB</code></button>
+                    </div>
+
+                    <div class="energia-grupo">
+                        <h5>3 · Impedir a CPU de cair de frequência</h5>
+                        <p>
+                            Com o mínimo em 5% a CPU desce ao P-state mais baixo entre rajadas e demora a subir.
+                            É o que faz o áudio engasgar <em>justo ao voltar para o primeiro plano</em> —
+                            medido aqui: buffer de reprodução chegou a <code>lead_ms = -235</code> na fase restaurada.
+                        </p>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>powercfg /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMIN 100</code></button>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>powercfg /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PERFBOOSTMODE 1</code></button>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>powercfg /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR CPMINCORES 100</code></button>
+                    </div>
+
+                    <div class="energia-grupo">
+                        <h5>4 · Tirar latência dos dispositivos (PCIe e USB)</h5>
+                        <p>
+                            ASPM em <strong>máximo (2)</strong> adiciona latência a tudo que é PCIe:
+                            a NIC Realtek (por onde vem o WebRTC da sala), a GPU e a captura ezcap.
+                            Suspensão seletiva USB desliga dispositivos USB ociosos — arriscado com a Focusrite.
+                        </p>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>powercfg /setacvalueindex SCHEME_CURRENT SUB_PCIEXPRESS ee12f906-d277-404b-b6da-e5fa1a576df5 0</code></button>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>powercfg /setacvalueindex SCHEME_CURRENT SUB_USB 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0</code></button>
+                    </div>
+
+                    <div class="energia-grupo">
+                        <h5>5 · Aplicar</h5>
+                        <p>Reaplica o esquema para os itens 3 e 4 valerem sem reiniciar.</p>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>powercfg /setactive SCHEME_CURRENT</code></button>
+                    </div>
+
+                    <div class="energia-grupo">
+                        <h5>6 · Rede e prioridade de áudio (MMCSS)</h5>
+                        <p>
+                            O áudio da ponte anda por <strong>WebSocket</strong>, então o
+                            <code>NetworkThrottlingIndex = 10</code> padrão limita pacotes/ms justamente
+                            durante playback de mídia. <code>SystemResponsiveness = 20</code> reserva 20% da CPU
+                            <em>contra</em> as threads de mídia. E <code>Tasks\Audio</code> vem com
+                            Scheduling Category <strong>Medium</strong>.
+                        </p>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>reg add "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile" /v NetworkThrottlingIndex /t REG_DWORD /d 4294967295 /f</code></button>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>reg add "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile" /v SystemResponsiveness /t REG_DWORD /d 10 /f</code></button>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>reg add "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Audio" /v "Scheduling Category" /t REG_SZ /d High /f</code></button>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>reg add "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Audio" /v "SFIO Priority" /t REG_SZ /d High /f</code></button>
+                    </div>
+
+                    <div class="energia-grupo">
+                        <h5>7 · Não deixar o Windows "economizar" com o OBS em segundo plano</h5>
+                        <p>
+                            Desliga o <em>power throttling</em> (EcoQoS / Modo de eficiência) no sistema inteiro.
+                            É o que empurra processos em segundo plano para os E-cores num CPU híbrido como o i7-12650H.
+                            <strong>Reinicie o OBS depois.</strong>
+                        </p>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>reg add "HKLM\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling" /v PowerThrottlingOff /t REG_DWORD /d 1 /f</code></button>
+                        <p class="energia-nota">
+                            Alternativa sem registro: <strong>Gerenciador de Tarefas → Detalhes</strong>, botão direito em
+                            <code>obs64.exe</code> e <code>obs-browser-page.exe</code> → <em>Modo de eficiência</em> → desativar.
+                            Vale só enquanto o processo viver, mas não mexe no resto do sistema.
+                        </p>
+                    </div>
+
+                    <div class="energia-grupo">
+                        <h5>8 · Conferir</h5>
+                        <p>Esperado: <code>PROCTHROTTLEMIN</code> CA = <code>0x00000064</code> (100) e ASPM CA = <code>0x00000000</code>.</p>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>powercfg /query SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMIN</code></button>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>powercfg /query SCHEME_CURRENT SUB_PCIEXPRESS</code></button>
+                    </div>
+
+                    <div class="energia-grupo">
+                        <h5>9 · Reverter <span>valores medidos ANTES nesta máquina</span></h5>
+                        <p>PERFBOOSTMODE e suspensão USB estavam ocultos aqui — use o que você anotou no grupo 2.</p>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>powercfg /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMIN 5</code></button>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>powercfg /setacvalueindex SCHEME_CURRENT SUB_PCIEXPRESS ee12f906-d277-404b-b6da-e5fa1a576df5 2</code></button>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>reg add "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile" /v NetworkThrottlingIndex /t REG_DWORD /d 10 /f</code></button>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>reg add "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile" /v SystemResponsiveness /t REG_DWORD /d 20 /f</code></button>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>reg add "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Audio" /v "Scheduling Category" /t REG_SZ /d Medium /f</code></button>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>reg add "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Audio" /v "SFIO Priority" /t REG_SZ /d Normal /f</code></button>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>reg delete "HKLM\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling" /v PowerThrottlingOff /f</code></button>
+                        <button class="btn-copy energia-cmd" onclick="copiarComando(this)"><code>powercfg /setactive SCHEME_CURRENT</code></button>
+                    </div>
+
+                    <p class="energia-nota">
+                        Energia não é a única causa possível. Antes de culpar o Windows, confirme:
+                        (1) o build instalado tem o <strong>Web Worker de captura PCM</strong> — 1.1.12 em diante;
+                        (2) não há <strong>duas Browser Sources com a sala BBB aberta e desmutadas</strong> ao mesmo
+                        tempo (cada uma é um cliente BBB completo e satura a CPU — medido aqui: event loop chegou a
+                        <strong>2184 ms</strong> de atraso); (3) em <code>/api/status</code>, o bloco
+                        <code>pcm_diag.event_loop_atraso_ms</code> é o primeiro lugar a olhar.
+                    </p>
+                </div>
+            </details>
+        </div>
+        <div class="card dock-notice">
+            __TPL_WEBRTC_NOTICE_HTML__
+        </div>
+    </section>
+    <section class="dock-bloco" data-bloco="palco-preview" data-cat="palco" data-span="2" data-rows="2">
+        <div class="dock-bloco-head">
+            <span class="dock-bloco-move">
+                <button class="dock-move" data-move="-1" title="Mover bloco para a esquerda" aria-label="Mover bloco palco-preview para a esquerda">‹</button>
+                <button class="dock-move" data-move="1" title="Mover bloco para a direita" aria-label="Mover bloco palco-preview para a direita">›</button>
+            </span>
+        </div>
+    <div class="card" data-block="palco-preview">
+        <div class="section-title">
+            <span style="display: flex; align-items: center; gap: 6px">
+                <span>🎭 Palco Composto (Slides + Câmeras)</span>
+            </span>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap">
+                <button id="btnToggleStagePreview" class="btn-ctrl" onclick="RnpDock.togglePreview('stage')">Ocultar preview</button>
+            </div>
+        </div>
+
+        <div class="obs-grid-preview-box" style="height: 180px">
+            <iframe id="stagePreviewIframe" src="/stage?audio=0"></iframe>
+        </div>
+    </div>
+    </section>
+    <section class="dock-bloco" data-bloco="cameras" data-cat="cameras" data-span="2" data-rows="2">
+        <div class="dock-bloco-head">
+            <span class="dock-bloco-move">
+                <button class="dock-move" data-move="-1" title="Mover bloco para a esquerda" aria-label="Mover bloco cameras para a esquerda">‹</button>
+                <button class="dock-move" data-move="1" title="Mover bloco para a direita" aria-label="Mover bloco cameras para a direita">›</button>
+            </span>
+        </div>
+    <div class="card">
+        <div class="section-title">
+            <span>🎥 Grid de Câmeras OBS (Ao Vivo)</span>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap">
+                <button id="btnToggleCamPreview" class="btn-ctrl" onclick="RnpDock.togglePreview('cameras')">Ocultar preview</button>
+            </div>
+        </div>
+
+        <div class="obs-grid-preview-box">
+            <iframe id="gridPreviewIframe" src="/cameras/grid?audio=0"></iframe>
+        </div>
+
+        <div class="grid-options-bar">
+            <div class="grid-opt-group">
+                <label style="margin: 0; display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12px">
+                    <input type="checkbox" id="chkShowNames" __TPL_CHK_SHOW_NAMES__ onchange="updateGridConfig()">
+                    <span>Exibir Nomes</span>
+                </label>
+            </div>
+
+            <div class="grid-opt-group">
+                <label style="margin: 0; display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12px" title="Exibe a pílula com nome de quem fala no microfone sem câmera ligada">
+                    <input type="checkbox" id="chkShowVoiceIndicator" __TPL_CHK_SHOW_VOICE_INDICATOR__ onchange="updateGridConfig()">
+                    <span>🎙️ Voz s/ Câmera</span>
+                </label>
+            </div>
+
+            <div class="grid-opt-group">
+                <label style="margin: 0; font-size: 12px">Estilo:</label>
+                <select id="selNameStyle" style="width: auto; padding: 4px 8px; font-size: 12px" onchange="updateGridConfig()">
+                    <option value="ifes" __TPL_SEL_IFES__>🌿 Ifes Institucional (Claro)</option>
+                    <option value="ifes-dark" __TPL_SEL_IFES_DARK__>🌲 Ifes Noturno</option>
+                    <option value="broadcast" __TPL_SEL_BROADCAST__>📺 TV Broadcast (GC)</option>
+                    <option value="glass" __TPL_SEL_GLASS__>Glass (Vidro)</option>
+                    <option value="pill" __TPL_SEL_PILL__>Pill (Pílula)</option>
+                    <option value="glow" __TPL_SEL_GLOW__>Neon Glow</option>
+                    <option value="cyber" __TPL_SEL_CYBER__>Cyberpunk Sci-Fi</option>
+                    <option value="gradient" __TPL_SEL_GRADIENT__>Vibrant Sunset</option>
+                    <option value="frosted" __TPL_SEL_FROSTED__>Frosted Clean (Claro)</option>
+                    <option value="minimal" __TPL_SEL_MIN__>Minimal Dark</option>
+                </select>
+            </div>
+
+            <div class="grid-opt-group">
+                <label style="margin: 0; font-size: 12px">Layout:</label>
+                <select id="selGridLayout" style="width: auto; padding: 4px 8px; font-size: 12px" onchange="updateGridConfig()">
+                    <option value="auto" __TPL_SEL_LAYOUT_AUTO__>🤖 Auto (1920x600)</option>
+                    <option value="row" __TPL_SEL_LAYOUT_ROW__>➡️ Linha Horizontal</option>
+                    <option value="column" __TPL_SEL_LAYOUT_COL__>⬇️ Coluna Vertical</option>
+                    <option value="grid" __TPL_SEL_LAYOUT_GRID__>🔲 Grid Quadrantes</option>
+                </select>
+            </div>
+
+            <div class="grid-opt-group">
+                <label style="margin: 0; font-size: 12px">Formato Câmera:</label>
+                <select id="selCamFormat" style="width: auto; padding: 4px 8px; font-size: 12px" onchange="updateGridConfig()">
+                    <option value="original" __TPL_SEL_FMT_ORIGINAL__>📐 Original (sem corte)</option>
+                    <option value="paisagem" __TPL_SEL_FMT_PAISAGEM__>🖼️ Paisagem 16:9</option>
+                    <option value="quadrada" __TPL_SEL_FMT_QUADRADA__>⬜ Quadrada 1:1</option>
+                    <option value="retrato" __TPL_SEL_FMT_RETRATO__>📱 Retrato 9:16</option>
+                    <option value="esticado" __TPL_SEL_FMT_ESTICADO__>↔️ Esticado (preencher)</option>
+                    <option value="auto" __TPL_SEL_FMT_AUTO__>🤖 Auto (corte atual)</option>
+                </select>
+            </div>
+
+            <div class="grid-opt-group" style="width: 100%">
+                <button class="btn-ctrl" style="width: 100%" onclick="clearFocusAndPins()">🔄 Restaurar Grid Equilibrado</button>
+            </div>
+        </div>
+
+        <div class="section-title">
+            <span>Câmeras Sincronizadas (<span id="camTotalCount">0</span>)</span>
+        </div>
+
+        <div class="preview-grid" id="camerasGrid">
+            <div style="font-size: 12px; padding: 10px">Nenhuma câmera ligada no momento.</div>
+        </div>
+    </div>
+    </section>
+    <section class="dock-bloco" data-bloco="chat" data-cat="chat" data-span="2" data-rows="2">
+        <div class="dock-bloco-head">
+            <span class="dock-bloco-move">
+                <button class="dock-move" data-move="-1" title="Mover bloco para a esquerda" aria-label="Mover bloco chat para a esquerda">‹</button>
+                <button class="dock-move" data-move="1" title="Mover bloco para a direita" aria-label="Mover bloco chat para a direita">›</button>
+            </span>
+        </div>
+    <div class="card">
+        <div class="section-title">
+            <span>💬 Chat & Destaque (Lower-Third)</span>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap">
+            </div>
+        </div>
+
+        <!-- BANNER DE MENSAGEM EM DESTAQUE ATUAL -->
+        <div id="featuredBox" class="featured-active-banner" style="display: none">
+            <div style="flex: 1">
+                <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px">
+                    <span style="font-size: 11px; font-weight: 800">🌟 EM DESTAQUE NA TRANSMISSÃO:</span>
+                    <span id="featSourceBadge" class="source-tag rnp">RNP</span>
+                </div>
+                <div style="font-size: 12.5px; font-weight: 700" id="featUser">Nome</div>
+                <div style="font-size: 12px" id="featText">Texto da mensagem em destaque...</div>
+            </div>
+            <button class="btn btn-danger" style="padding: 6px 10px; font-size: 11.5px" onclick="clearFeaturedMessage()">❌ Ocultar Destaque</button>
+        </div>
+
+        <div class="grid-options-bar">
+            <div class="grid-opt-group" style="width: 100%; flex-direction: column; align-items: stretch; gap: 5px; margin-bottom: 4px">
+                <label style="margin: 0; font-size: 12px; font-weight: 700">📡 Exibir no /chat (OBS):</label>
+                <div class="chat-source-filter-group" style="display: flex; gap: 4px; width: 100%">
+                    <button type="button" id="btnChatSrc_all" class="btn-ctrl __TPL_CLS_CHAT_SRC_ALL__" style="flex: 1; padding: 5px 6px; font-size: 11px" onclick="setChatSourceFilter('all')" title="Mostrar mensagens da RNP e do YouTube mescladas no /chat">🔀 Mesclado</button>
+                    <button type="button" id="btnChatSrc_rnp" class="btn-ctrl __TPL_CLS_CHAT_SRC_RNP__" style="flex: 1; padding: 5px 6px; font-size: 11px" onclick="setChatSourceFilter('rnp')" title="Mostrar apenas mensagens da RNP no /chat (o YouTube continua na lista abaixo para destacar)">💬 Só RNP</button>
+                    <button type="button" id="btnChatSrc_youtube" class="btn-ctrl __TPL_CLS_CHAT_SRC_YT__" style="flex: 1; padding: 5px 6px; font-size: 11px" onclick="setChatSourceFilter('youtube')" title="Mostrar apenas mensagens do YouTube no /chat (a RNP continua na lista abaixo para destacar)">🔴 Só YouTube</button>
+                </div>
+            </div>
+
+            <div class="grid-opt-group">
+                <label style="margin: 0; font-size: 12px">Tema:</label>
+                <select id="selChatTheme" style="width: auto; padding: 4px 8px; font-size: 12px" onchange="updateChatConfig()">
+                    <option value="ifes" __TPL_SEL_CHAT_IFES__>🌿 Ifes Institucional (Claro)</option>
+                    <option value="ifes-dark" __TPL_SEL_CHAT_IFES_DARK__>🌲 Ifes Noturno</option>
+                    <option value="broadcast" __TPL_SEL_CHAT_BCAST__>🎬 Broadcast News</option>
+                    <option value="glass" __TPL_SEL_CHAT_GLASS__>💎 StreamYard Glass</option>
+                    <option value="streamer" __TPL_SEL_CHAT_STREAMER__>🔴 Streamer Avatar</option>
+                    <option value="neon" __TPL_SEL_CHAT_NEON__>⚡ Neon Glow</option>
+                    <option value="cyber" __TPL_SEL_CHAT_CYBER__>🦾 Cyberpunk HUD</option>
+                    <option value="gradient" __TPL_SEL_CHAT_GRADIENT__>🌈 Gradient Sunset</option>
+                    <option value="frosted" __TPL_SEL_CHAT_FROSTED__>❄️ Frosted Glass</option>
+                    <option value="bubbles" __TPL_SEL_CHAT_BUBBLES__>💬 Discord Bubbles</option>
+                    <option value="minimal" __TPL_SEL_CHAT_MIN__>📄 Minimal Legenda</option>
+                </select>
+            </div>
+
+            <div class="grid-opt-group">
+                <label style="margin: 0; font-size: 12px">Fonte:</label>
+                <select id="selChatSize" style="width: auto; padding: 4px 8px; font-size: 12px" onchange="updateChatConfig()">
+                    <option value="small" __TPL_SEL_SIZE_SMALL__>Pequena</option>
+                    <option value="medium" __TPL_SEL_SIZE_MED__>Média</option>
+                    <option value="large" __TPL_SEL_SIZE_LARGE__>Grande</option>
+                </select>
+            </div>
+
+            <div class="grid-opt-group">
+                <label style="margin: 0; font-size: 12px">Máx:</label>
+                <select id="selChatMax" style="width: auto; padding: 4px 8px; font-size: 12px" onchange="updateChatConfig()">
+                    <option value="4" __TPL_SEL_MAX_4__>4 msgs</option>
+                    <option value="6" __TPL_SEL_MAX_6__>6 msgs</option>
+                    <option value="8" __TPL_SEL_MAX_8__>8 msgs</option>
+                    <option value="12" __TPL_SEL_MAX_12__>12 msgs</option>
+                </select>
+            </div>
+
+            <div class="grid-opt-group" style="width: 100%; margin-top: 4px">
+                <label style="margin: 0; display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12px">
+                    <input type="checkbox" id="chkShowAvatars" __TPL_CHK_CHAT_AVATARS__ onchange="updateChatConfig()" style="width: 15px; height: 15px">
+                    <span>👤 Exibir Avatares dos Usuários (YouTube / RNP)</span>
+                </label>
+            </div>
+        </div>
+
+        <div class="chat-preview-container">
+            <iframe id="chatPreviewIframe" src="/chat"></iframe>
+        </div>
+
+        <!-- LISTA INTERATIVA DE MENSAGENS PARA DESTACAR COM 1 CLIQUE -->
+        <div style="margin-top: 14px">
+            <div style="display: flex; align-items: center; justify-content: space-between">
+                <label style="font-size: 12px; font-weight: 700">Mensagens Recentes (Clique para Destacar na Tela):</label>
+                <span id="chatTotalCount" style="font-size: 11px">0 msgs</span>
+            </div>
+            <div class="chat-manager-list" id="chatListContainer">
+                <div style="font-size: 12px; padding: 8px">Nenhuma mensagem recebida ainda.</div>
+            </div>
+        </div>
+    </div>
+    </section>
+    <section class="dock-bloco" data-bloco="palco-presets" data-cat="palco" data-span="2" data-rows="2">
+        <div class="dock-bloco-head">
+            <span class="dock-bloco-move">
+                <button class="dock-move" data-move="-1" title="Mover bloco para a esquerda" aria-label="Mover bloco palco-presets para a esquerda">‹</button>
+                <button class="dock-move" data-move="1" title="Mover bloco para a direita" aria-label="Mover bloco palco-presets para a direita">›</button>
+            </span>
+        </div>
+    <div class="card" data-block="palco-presets">
+        <div class="section-title"><span>Presets de Cena</span></div>
+
+        <div class="preset-buttons-grid">
+            <button id="btnPreset_side-by-side" class="btn-ctrl active-preset" onclick="setStagePreset('side-by-side')">
+                📺 Lado a Lado (70/30)
+            </button>
+            <button id="btnPreset_bottom-bar" class="btn-ctrl" onclick="setStagePreset('bottom-bar')">
+                ⬇️ Slide Top + Rodapé
+            </button>
+            <button id="btnPreset_top-bar" class="btn-ctrl" onclick="setStagePreset('top-bar')">
+                ⬆️ Cabeçalho + Slide
+            </button>
+            <button id="btnPreset_pip-bottom-right" class="btn-ctrl" onclick="setStagePreset('pip-bottom-right')">
+                🖼️ PIP Canto Inferior
+            </button>
+            <button id="btnPreset_pip-top-right" class="btn-ctrl" onclick="setStagePreset('pip-top-right')">
+                ↗️ PIP Canto Superior
+            </button>
+            <button id="btnPreset_split-50-50" class="btn-ctrl" onclick="setStagePreset('split-50-50')">
+                ⚖️ Split 50 / 50
+            </button>
+            <button id="btnPreset_slide-only" class="btn-ctrl" onclick="setStagePreset('slide-only')">
+                📊 Somente Slides
+            </button>
+            <button id="btnPreset_cameras-only" class="btn-ctrl" onclick="setStagePreset('cameras-only')">
+                👥 Somente Câmeras
+            </button>
+            <button id="btnPreset_camera-libras" class="btn-ctrl" onclick="setStagePreset('camera-libras')">
+                🤟 Câmera + Libras
+            </button>
+            <button id="btnPreset_grid-libras" class="btn-ctrl" onclick="setStagePreset('grid-libras')">
+                🔳 Grid + Libras
+            </button>
+        </div>
+
+        <!-- CONFIGURAÇÃO DE TAMANHO DA JANELA DE LIBRAS & AUTO-RECONHECIMENTO -->
+    </div>
+    </section>
+    <section class="dock-bloco" data-bloco="palco-libras" data-cat="palco" data-span="2" data-rows="2">
+        <div class="dock-bloco-head">
+            <span class="dock-bloco-move">
+                <button class="dock-move" data-move="-1" title="Mover bloco para a esquerda" aria-label="Mover bloco palco-libras para a esquerda">‹</button>
+                <button class="dock-move" data-move="1" title="Mover bloco para a direita" aria-label="Mover bloco palco-libras para a direita">›</button>
+            </span>
+        </div>
+    <div class="card" data-block="palco-libras">
+        <div class="section-title"><span>Libras</span></div>
+        <div class="grid-options-bar" style="margin-top: 8px">
+            <div class="grid-opt-group" style="width: 100%; justify-content: space-between">
+                <label style="margin: 0; font-size: 12px; font-weight: 700">🤟 Tamanho Libras:</label>
+                <select id="selLibrasSize" style="width: auto; padding: 4px 8px; font-size: 12px" onchange="updateLibrasSizeConfig()">
+                    <option value="equal" __TPL_SEL_LIB_EQUAL__>👥 Igual ao Palestrante (Padrão IFES)</option>
+                    <option value="huge" __TPL_SEL_LIB_HUGE__>📐 Gigante Flutuante (560x315)</option>
+                    <option value="large" __TPL_SEL_LIB_LARGE__>📺 Grande Flutuante (480x270)</option>
+                    <option value="medium" __TPL_SEL_LIB_MED__>▫️ Médio Flutuante (380x214)</option>
+                </select>
+            </div>
+            <div style="width: 100%; display: flex; align-items: center; justify-content: space-between; margin-top: 6px; font-size: 11px; flex-wrap: wrap; gap: 6px">
+                <button id="btnAutoLibras" class="btn-ctrl active-pin" style="padding: 3px 8px; font-size: 11px" onclick="toggleLibrasAutoDetect()">
+                    🛡️ Auto-Reconhecimento: ATIVO
+                </button>
+                <div style="display: flex; align-items: center; gap: 6px">
+                    <span id="savedInterpretersCount" style="font-size: 11px">0 salvos</span>
+                    <button class="btn-ctrl" style="padding: 2px 6px; font-size: 10.5px" onclick="clearSavedLibras()" title="Limpar lista de nomes de intérpretes salvos">🗑️ Limpar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    </section>
+    <section class="dock-bloco" data-bloco="enquete" data-cat="palco" data-span="1" data-rows="2">
+        <div class="dock-bloco-head">
+            <span class="dock-bloco-move">
+                <button class="dock-move" data-move="-1" title="Mover bloco para a esquerda" aria-label="Mover bloco enquete para a esquerda">‹</button>
+                <button class="dock-move" data-move="1" title="Mover bloco para a direita" aria-label="Mover bloco enquete para a direita">›</button>
+            </span>
+        </div>
+    <div id="pollDockCard" class="card poll-card" >
+        <div class="poll-header" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; flex-wrap: wrap; gap: 6px">
+            <div style="display: flex; align-items: center; gap: 6px">
+                <span style="font-size: 14px">📊</span>
+                <strong style="font-size: 13px" id="pollStatusTitle">Enquete da Sala RNP</strong>
+                <span id="pollBadgeStatus" class="badge disconnected" style="font-size: 10px; padding: 2px 6px">⚪ Standby</span>
+            </div>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap">
+                <button class="btn btn-ctrl" style="padding: 3px 8px; font-size: 11px" onclick="simulatePoll()" title="Simular uma enquete de teste no OBS para testar o posicionamento">🧪 Testar no OBS</button>
+                <button class="btn btn-ctrl" style="padding: 3px 8px; font-size: 11px" onclick="clearPoll()">🗑️ Limpar</button>
+            </div>
+        </div>
+
+        <div class="grid-options-bar" style="margin-bottom: 10px">
+            <div class="grid-opt-group" style="width: 100%; justify-content: space-between">
+                <label style="margin: 0; font-size: 12px; font-weight: 700">🎯 Exibir no OBS:</label>
+                <select id="selPollDisplayMode" style="width: auto; padding: 4px 8px; font-size: 12px" onchange="updatePollConfig()">
+                    <option value="results_only" __TPL_SEL_PM_RESULTS__>📊 Só Resultados Finais (Padrão)</option>
+                    <option value="always" __TPL_SEL_PM_ALWAYS__>🗳️ Votação Ao Vivo + Resultados</option>
+                    <option value="hidden" __TPL_SEL_PM_HIDDEN__>❌ Ocultar no OBS</option>
+                </select>
+            </div>
+            <div class="grid-opt-group" style="width: 100%; justify-content: space-between; margin-top: 4px">
+                <label style="margin: 0; font-size: 12px; font-weight: 600">⏱️ Tempo na Tela:</label>
+                <select id="selPollDuration" style="width: auto; padding: 4px 8px; font-size: 12px" onchange="updatePollConfig()">
+                    <option value="10" __TPL_SEL_PD_10__>⏱️ 10 segundos</option>
+                    <option value="15" __TPL_SEL_PD_15__>⏱️ 15 segundos (Padrão)</option>
+                    <option value="30" __TPL_SEL_PD_30__>⏱️ 30 segundos</option>
+                    <option value="60" __TPL_SEL_PD_60__>⏱️ 60 segundos (1 min)</option>
+                    <option value="0" __TPL_SEL_PD_INF__>♾️ Fixo (Até Fechar)</option>
+                </select>
+            </div>
+            <div class="grid-opt-group" style="width: 100%; justify-content: space-between; margin-top: 4px">
+                <label style="margin: 0; font-size: 12px; font-weight: 600">🎨 Estilo da Enquete:</label>
+                <select id="selPollStyle" style="width: auto; padding: 4px 8px; font-size: 12px" onchange="updatePollConfig()">
+                    <option value="ifes" __TPL_SEL_PSTYLE_IFES__>🌿 Ifes Institucional (Claro)</option>
+                    <option value="ifes-dark" __TPL_SEL_PSTYLE_IFES_DARK__>🌲 Ifes Noturno</option>
+                    <option value="broadcast" __TPL_SEL_PSTYLE_BCAST__>📺 TV Broadcast</option>
+                    <option value="neon" __TPL_SEL_PSTYLE_NEON__>⚡ Neon Glow</option>
+                    <option value="glass" __TPL_SEL_PSTYLE_GLASS__>💎 Glassmorphism</option>
+                    <option value="bubbles" __TPL_SEL_PSTYLE_BUBBLES__>💬 Discord Bubbles</option>
+                    <option value="cyber" __TPL_SEL_PSTYLE_CYBER__>🎬 Cyberpunk Broadcast</option>
+                    <option value="gradient" __TPL_SEL_PSTYLE_GRAD__>🌈 Gradient Vibrant</option>
+                    <option value="frosted" __TPL_SEL_PSTYLE_FROST__>❄️ Frosted Light</option>
+                    <option value="minimal" __TPL_SEL_PSTYLE_MIN__>📄 Minimal Slate</option>
+                </select>
+            </div>
+            <div style="width: 100%; display: flex; gap: 6px; margin-top: 6px">
+                <button id="btnForcePollShow" class="btn-ctrl" style="flex:1" onclick="toggleForcePoll(true)">
+                    ✨ Mostrar no OBS Agora
+                </button>
+                <button id="btnForcePollHide" class="btn-ctrl" style="flex:1" onclick="toggleForcePoll(false)">
+                    ❌ Ocultar Agora
+                </button>
+            </div>
+        </div>
+
+        <div style="font-size: 11px; margin-bottom: 6px; display: flex; align-items: center; gap: 4px">
+            <span>📡 <strong>Dica OBS:</strong> Cole o link acima em uma fonte de <em>Navegador (1920x1080 transparente)</em>. Ela se ativará automaticamente quando houver enquete.</span>
+        </div>
+
+        <div class="poll-question" id="pollQuestionText" style="font-size: 13px; font-weight: 800; margin-bottom: 8px">Aguardando início de enquete...</div>
+        <div class="poll-options-grid" id="pollOptionsContainer" style="display: flex; flex-direction: column; gap: 6px"></div>
+    </div>
+    </section>
+    <section class="dock-bloco" data-bloco="slides" data-cat="palco" data-span="2" data-rows="2">
+        <div class="dock-bloco-head">
+            <span class="dock-bloco-move">
+                <button class="dock-move" data-move="-1" title="Mover bloco para a esquerda" aria-label="Mover bloco slides para a esquerda">‹</button>
+                <button class="dock-move" data-move="1" title="Mover bloco para a direita" aria-label="Mover bloco slides para a direita">›</button>
+            </span>
+        </div>
+    <div class="card">
+        <div class="section-title">
+            <span>📊 Apresentação / Slides</span>
+            <button id="btnToggleScreenPreview" class="btn-ctrl" onclick="RnpDock.togglePreview('presentation')">Ocultar preview</button>
+        </div>
+        <div class="thumb-box" style="height: 200px">
+            <img id="thumbScreen" src="/raw_frame/presentation" onerror="this.style.opacity=0.3" onload="this.style.opacity=1">
+        </div>
+    </div>
+    </section>
+    </div>
+    <!-- handlers e estado do dock vivem em web/dock.js -->
+    __TPL_PCM_AUDIO_SCRIPT__
+    <script src="/assets/overlay-events.js?v=__TPL_DOCK_ASSET_VERSION__"></script>
+    <script src="/assets/audio-mixer.js?v=__TPL_DOCK_ASSET_VERSION__"></script>
+    <script src="/assets/dock.js?v=__TPL_DOCK_ASSET_VERSION__"></script>
+</body>
+</html>
+    
