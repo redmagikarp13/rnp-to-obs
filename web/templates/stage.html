@@ -282,8 +282,7 @@
         .preset-split-50-50 {
             flex-direction: row !important;
         }
-        .preset-split-50-50 .slide-container,
-        .preset-split-50-50 .slide-frame {
+        .preset-split-50-50 .slide-container {
             flex: 1 !important;
             height: 100% !important;
         }
@@ -581,6 +580,8 @@
                         slideFrame.appendChild(ytHost);
                     } else if (!useWebRTC || data.has_presentation) {
                         slideFrame.innerHTML = '<img id="stage_slide_img" src="/raw_frame/presentation?t=' + Date.now() + '">';
+                        const imgEl = slideFrame.querySelector('#stage_slide_img');
+                        if (imgEl) imgEl.addEventListener('load', () => window.fitStageSlideFrame?.());
                         lastSlideRefresh = Date.now();
                         lastPresSeq = Number(data.presentation_seq || 0);
                     } else {
@@ -860,24 +861,47 @@
                     }
                 }
                 try {
-                    const sf = container.querySelector('.slide-frame');
-                    if (sf && !container.classList.contains('preset-slide-only')) {
+                    function fitSlideFrame() {
+                        const sf = container.querySelector('.slide-frame');
+                        const sc = container.querySelector('.slide-container');
+                        if (!sf || !sc) return;
+                        if (container.classList.contains('preset-slide-only') ||
+                            container.classList.contains('preset-pip-bottom-right') ||
+                            container.classList.contains('preset-pip-top-right')) {
+                            sf.style.width = '';
+                            sf.style.height = '';
+                            sf.style.aspectRatio = '';
+                            return;
+                        }
                         const sv = sf.querySelector('video');
                         const si = sf.querySelector('img');
+                        if (sv && !sv.dataset.fitBound) {
+                            sv.dataset.fitBound = '1';
+                            sv.addEventListener('loadedmetadata', () => fitSlideFrame());
+                        }
+                        if (si && !si.dataset.fitBound) {
+                            si.dataset.fitBound = '1';
+                            si.addEventListener('load', () => fitSlideFrame());
+                        }
                         let sw = 0, sh = 0;
                         if (sv && sv.videoWidth && sv.videoHeight) {
                             sw = sv.videoWidth; sh = sv.videoHeight;
                         } else if (si && si.naturalWidth && si.naturalHeight) {
                             sw = si.naturalWidth; sh = si.naturalHeight;
-                        } else if (stageYt && stageYt.present && stageYt.video_id) {
+                        } else {
                             sw = 16; sh = 9;
                         }
-                        if (sw && sh) {
-                            sf.style.aspectRatio = sw + ' / ' + sh;
-                        } else {
-                            sf.style.aspectRatio = '16 / 9';
+                        sf.style.aspectRatio = sw + ' / ' + sh;
+                        const scW = sc.clientWidth || 0;
+                        const scH = sc.clientHeight || 0;
+                        if (scW > 20 && scH > 20) {
+                            const scale = Math.min(scW / sw, scH / sh);
+                            sf.style.width = Math.max(40, Math.floor(sw * scale)) + 'px';
+                            sf.style.height = Math.max(30, Math.floor(sh * scale)) + 'px';
                         }
                     }
+                    window.fitStageSlideFrame = fitSlideFrame;
+                    fitSlideFrame();
                     function equalizeStageCameras() {
                         const isPip = (activePreset || '').startsWith('pip') || (container && container.className.includes('preset-pip'));
 
@@ -1040,6 +1064,7 @@
 
         window.addEventListener('resize', () => {
             try {
+                if (typeof window.fitStageSlideFrame === 'function') window.fitStageSlideFrame();
                 if (typeof window.equalizeStageCameras === 'function') window.equalizeStageCameras();
             } catch (e) {}
         });

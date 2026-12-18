@@ -217,6 +217,7 @@ class BridgeState:
         self.latest_camera_frames: Dict[str, bytes] = {}
         self.latest_presentation_frame: Optional[bytes] = None
         self.presentation_seq: int = 0
+        self.presentation_refresh_requested: bool = False
         self._last_poll_instance_key: Optional[str] = None
         self.pcm_clients: Set[WebSocket] = set()
         self.peaks_clients: Set[WebSocket] = set()
@@ -1389,8 +1390,16 @@ async def sync_loop():
                 for ws_cli, q in list(state.pcm_queues.items()):
                     _enqueue_latest(q, ('txt', msg_txt), state.pcm_clientes_stats.get(ws_cli))
 
+            force_pres_refresh = state.presentation_refresh_requested
+            if force_pres_refresh:
+                state.presentation_refresh_requested = False
+                last_slide_sig = None
+                last_slide_shot = 0.0
+
             # 2. Capturar Apresentação (Screenshare rápido via Canvas)
-            screen_data = await asyncio.wait_for(target_frame.evaluate('''(captureJpeg) => {
+            screen_data = await asyncio.wait_for(target_frame.evaluate('''(arg) => {
+                const captureJpeg = !!(arg && arg.captureJpeg);
+                const forceRestore = !!(arg && arg.forceRestore);
                 // Ocultar popups de microfone/mudo da RNP ("Clique em ... para ativar seu microfone.")
                 // que sobrepõem a borda inferior da área de apresentação.
                 if (!document.getElementById('rnp-hide-mic-popup-style')) {
@@ -1434,15 +1443,27 @@ async def sync_loop():
                         window._rnpHiddenMicPopups = (window._rnpHiddenMicPopups || 0) + 1;
                     }
                 }
-                const vidCandidates = Array.from(document.querySelectorAll('#screenshareVideo, #screenshareContainer video, [data-test="screenshareVideo"]'));
-                const vid = vidCandidates.find(v => {
+                if (forceRestore) {
+                    const restoreBtn = document.querySelector('[data-test="restorePresentation"], button[aria-label*="Restaurar apresentação" i], button[aria-label*="Restore presentation" i]');
+                    if (restoreBtn && !restoreBtn.disabled && !restoreBtn.closest('#polling-container, [data-test*="poll" i], [class*="poll" i]')) {
+                        restoreBtn.click();
+                    }
+                }
+                const isLiveScreenVideo = (v) => {
                     if (!v || !(v.videoWidth > 0)) return false;
+                    if (v.dataset.localStream === 'true' || v.dataset.currentUserStream === 'true') return false;
+                    if (v.closest('[data-user-name], [data-test="webcamVideoItem"], [data-test="webcamItem"], [data-test="webcamItemTalkingUser"]')) return false;
                     const rect = v.getBoundingClientRect();
-                    if (rect.width <= 0 || rect.height <= 0) return false;
+                    if (rect.width < 200 || rect.height < 150) return false;
                     const tracks = v.srcObject && v.srcObject.getVideoTracks ? v.srcObject.getVideoTracks() : [];
                     if (tracks.length > 0 && !tracks.some(t => t.readyState === 'live')) return false;
                     return true;
-                });
+                };
+                const vidCandidates = Array.from(document.querySelectorAll('#screenshareVideo, #screenshareContainer video, [data-test="screenshareVideo"], [data-test*="screenshare" i] video, [id*="screenshare" i] video, [class*="screenshare" i] video'));
+                let vid = vidCandidates.find(isLiveScreenVideo);
+                if (!vid) {
+                    vid = Array.from(document.querySelectorAll('video')).find(isLiveScreenVideo) || null;
+                }
                 if (vid) {
                     if (!captureJpeg) return { mode: 'screenshare', frame: null };
                     if (!window._screenCanvas) {
@@ -1459,8 +1480,11 @@ async def sync_loop():
                     ctx.drawImage(vid, 0, 0, w, h);
                     return { mode: 'screenshare', frame: canvas.toDataURL('image/jpeg', 0.80).slice(23) };
                 }
-                const presCandidates = Array.from(document.querySelectorAll('#presentationContainer, [data-test="presentationContainer"], [data-test="presentationArea"], [class*="presentationWrapper"]'));
-                const pres = presCandidates.find(p => p && p.offsetWidth > 0 && p.offsetHeight > 0);
+                const presCandidates = Array.from(document.querySelectorAll('#presentationContainer, [data-test="presentationContainer"], [data-test="presentationArea"], [class*="presentationWrapper"]'))
+                    .filter(p => p && p.offsetWidth > 0 && p.offsetHeight > 0);
+                // Escolhe o maior contêiner visível (evita capturar wrapper/miniatura pequena)
+                presCandidates.sort((a, b) => (b.offsetWidth * b.offsetHeight) - (a.offsetWidth * a.offsetHeight));
+                const pres = presCandidates[0] || null;
                 if (pres) {
                     const img = pres.querySelector('image, img');
                     const src = img ? (img.getAttribute('href') || img.getAttribute('xlink:href') || img.src || '') : '';
@@ -1478,7 +1502,7 @@ async def sync_loop():
                     }
                 }
                 return null;
-            }''', not state.webrtc_only), timeout=SYNC_EVAL_TIMEOUT)
+            }''', {"captureJpeg": not state.webrtc_only, "forceRestore": force_pres_refresh}), timeout=SYNC_EVAL_TIMEOUT)
 
             prev_pres_state = (state.screenshare_active, state.presentation_mode, state.latest_presentation_frame is not None)
             prev_pres_bytes = state.latest_presentation_frame
@@ -1488,7 +1512,11 @@ async def sync_loop():
                 state.screenshare_active = True
                 state.presentation_mode = "Tela Compartilhada (2.5K/1080p)"
                 last_slide_sig = None
+                last_slide_shot = 0.0
             else:
+                if state.screenshare_active:
+                    last_slide_sig = None
+                    last_slide_shot = 0.0
                 now = time.time()
                 slide_sig = screen_data.get('sig') if screen_data and screen_data.get('mode') == 'slides' else None
                 slide_changed = (slide_sig is not None and slide_sig != last_slide_sig) or (slide_sig is not None and state.latest_presentation_frame is None)
@@ -1508,22 +1536,34 @@ async def sync_loop():
                     elif slide_changed or (now - last_slide_shot >= 5.0):
                         pres_loc = target_frame.locator('#presentationContainer, [data-test="presentationContainer"], [data-test="presentationArea"], [class*="presentationWrapper"]')
                         pres_count = await pres_loc.count()
-                        captured_slide = False
+                        best_cand = None
+                        best_area = -1
                         for idx in range(pres_count):
                             cand = pres_loc.nth(idx)
                             try:
                                 if not await cand.is_visible():
                                     continue
-                                slide_bytes = await cand.screenshot(type="jpeg", quality=80, timeout=3000, animations="allow")
+                                box = await cand.bounding_box()
+                                if not box or box["width"] <= 0 or box["height"] <= 0:
+                                    continue
+                                area = box["width"] * box["height"]
+                                if area > best_area:
+                                    best_area = area
+                                    best_cand = cand
+                            except Exception:
+                                continue
+                        captured_slide = False
+                        if best_cand is not None:
+                            try:
+                                slide_bytes = await best_cand.screenshot(type="jpeg", quality=80, timeout=3000, animations="allow")
                                 state.latest_presentation_frame = slide_bytes
                                 state.screenshare_active = False
                                 state.presentation_mode = "Slides / Apresentação"
                                 last_slide_sig = slide_sig
                                 last_slide_shot = now
                                 captured_slide = True
-                                break
                             except Exception:
-                                continue
+                                pass
                         if not captured_slide and screen_data is None and state.screenshare_active:
                             state.screenshare_active = False
                             state.presentation_mode = "Nenhum"
@@ -2191,6 +2231,37 @@ async def api_server_stop(req: Request):
     asyncio.create_task(_delayed_stop())
     return JSONResponse({"status": "shutting_down", "message": "Servidor finalizado com sucesso."})
 
+async def _delayed_restart_process():
+    await asyncio.sleep(0.25)
+    await stop_connection()
+    os._exit(42)
+
+@app.post("/api/server/restart")
+async def api_server_restart(req: Request):
+    require_same_origin(req)
+    client_host = (req.client.host if req.client else '') or ''
+    if client_host not in ('127.0.0.1', '::1', 'localhost', 'testclient'):
+        return JSONResponse(
+            {"status": "error", "message": "Reinício do servidor permitido apenas localmente."},
+            status_code=403,
+        )
+    if os.environ.get("RNP_SUPERVISED") != "1":
+        return JSONResponse({
+            "status": "manual_restart_required",
+            "supervised": False,
+            "message": "Servidor iniciado fora do lançador principal; feche e reabra o aplicativo para aplicar a interface de rede."
+        })
+    asyncio.create_task(_delayed_restart_process())
+    return JSONResponse({"status": "restarting", "supervised": True, "message": "Reiniciando servidor com a nova configuração..."})
+
+@app.post("/api/presentation/refresh")
+async def api_presentation_refresh(req: Request):
+    require_same_origin(req)
+    state.presentation_refresh_requested = True
+    state.screenshare_active = False
+    events_hub.notify("status")
+    return JSONResponse({"status": "ok", "message": "Sincronização de apresentação solicitada."})
+
 @app.post("/api/connect")
 async def api_connect(req: Request):
     require_same_origin(req)
@@ -2649,6 +2720,8 @@ def _status_payload() -> dict:
         "pcm_diag": _diag_snapshot(),
         "lan_access": state.lan_access,
         "bind_host": resolve_bind_host(),
+        "server_supervised": os.environ.get("RNP_SUPERVISED") == "1",
+        "lan_port": resolve_bind_port(),
         "lan_ips": _lan_ip_candidates(),
         "room_url": state.room_url,
         "user_name": state.user_name,

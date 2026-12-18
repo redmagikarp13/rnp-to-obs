@@ -45,6 +45,7 @@ ENCERRANDO = False
 _WATCHDOG_BASE = 3
 _WATCHDOG_TETO = 60
 _GRACA_STAB = 8  # s para considerar que o servidor reanimado ficou de pé
+_RESTART_EXIT_CODE = 42
 
 def is_server_running() -> bool:
     try:
@@ -70,7 +71,9 @@ def _comando_servidor():
     return [python_exe, os.path.join(PROJECT_DIR, "server.py")]
 
 def _spawn_servidor():
-    kwargs = {"cwd": PROJECT_DIR, "close_fds": True}
+    env = dict(os.environ)
+    env["RNP_SUPERVISED"] = "1"
+    kwargs = {"cwd": PROJECT_DIR, "close_fds": True, "env": env}
     if sys.platform == "win32":
         kwargs["creationflags"] = 0x08000000
     return subprocess.Popen(_comando_servidor(), **kwargs)
@@ -132,12 +135,14 @@ def _decidir_espera(ficou_de_pe, falhas_consecutivas, base=_WATCHDOG_BASE, teto=
     return novas, _proximo_backoff(novas, base, teto)
 
 
-def _dorme(segundos):
-    """Dorme em pedaços, acordando cedo se o app estiver encerrando (não segura o
-    fechamento da janela por causa de um backoff longo)."""
+def _dorme(segundos, poll_restart_fn=None):
+    """Dorme em pedaços, acordando cedo se o app estiver encerrando ou se o servidor pedir
+    reinício imediato (código 42, ex.: troca de acesso LAN)."""
     fim = time.time() + segundos
     while time.time() < fim and not ENCERRANDO:
-        time.sleep(max(0.0, min(0.5, fim - time.time())))
+        if poll_restart_fn is not None and poll_restart_fn():
+            break
+        time.sleep(max(0.0, min(0.25, fim - time.time())))
 
 
 def _zelo_do_servidor():
@@ -145,12 +150,12 @@ def _zelo_do_servidor():
     morre (crash, queda), religa automaticamente. Não religa quando o usuário fecha o
     app de propósito (ENCERRANDO) nem mexe num servidor que já rodava (não é nosso).
     Se o servidor encerra intencionalmente (código 0 via /api/server/stop), fecha a
-    janela e finaliza o app."""
+    janela e finaliza o app. Código 42 (/api/server/restart) reinicia imediatamente."""
     global SERVER_PROC, ENCERRANDO
     falhas = 0
     espera = _WATCHDOG_BASE
     while not ENCERRANDO:
-        _dorme(espera)
+        _dorme(espera, lambda: (SERVER_PROC is not None and SERVER_PROC.poll() in (0, _RESTART_EXIT_CODE)))
         if ENCERRANDO:
             break
         poll = SERVER_PROC.poll() if SERVER_PROC else None
@@ -159,11 +164,16 @@ def _zelo_do_servidor():
             ENCERRANDO = True
             dock_window.fechar_janela_ativa()
             break
-        if not _precisa_reanimar(SERVER_PROC, ENCERRANDO, SERVIDOR_INICIADO_PELO_APP):
+        if poll == _RESTART_EXIT_CODE:
+            print("[Watchdog] Reinício solicitado pelo painel; subindo servidor com nova configuração...", flush=True)
+            falhas = 0
+            espera = _WATCHDOG_BASE
+        elif not _precisa_reanimar(SERVER_PROC, ENCERRANDO, SERVIDOR_INICIADO_PELO_APP):
             # Servidor vivo: descarta histórico de quedas rápidas.
             falhas, espera = 0, _WATCHDOG_BASE
             continue
-        print(f"[Watchdog] Servidor caiu com código {poll}; reanimando...", flush=True)
+        else:
+            print(f"[Watchdog] Servidor caiu com código {poll}; reanimando...", flush=True)
         novo = _reanimar_servidor()
         if novo is None:
             falhas, espera = _decidir_espera(False, falhas)

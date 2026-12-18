@@ -59,6 +59,17 @@ class WatchdogTests(unittest.TestCase):
         self.assertEqual(app._decidir_espera(ficou_de_pe=False, falhas_consecutivas=2), (3, 12))
         self.assertEqual(app._decidir_espera(ficou_de_pe=False, falhas_consecutivas=6), (7, 60))
 
+    def test_codigo_42_pede_reanimacao_e_acorda_dorme_sem_esperar(self):
+        self.assertTrue(app._precisa_reanimar(_Proc(app._RESTART_EXIT_CODE), encerrando=False, iniciado_pelo_app=True))
+        chamadas = {'n': 0}
+
+        def pronto():
+            chamadas['n'] += 1
+            return chamadas['n'] >= 2
+
+        app._dorme(10, pronto)
+        self.assertGreaterEqual(chamadas['n'], 2)
+
 
 if __name__ == '__main__':
     unittest.main()

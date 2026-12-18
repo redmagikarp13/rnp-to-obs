@@ -524,12 +524,28 @@
         });
     }
 
+    const screenSelectors = '#screenshareVideo, #screenshareContainer video, [data-test="screenshareVideo"], [data-test*="screenshare" i] video, [id*="screenshare" i] video, [class*="screenshare" i] video';
+    function findScreenshareVideo() {
+        const direct = [...document.querySelectorAll(screenSelectors)]
+            .find(v => v && liveTracks(v, 'video').length > 0);
+        if (direct) return direct;
+        // Fallback para forks MConf/BBB que mudam o atributo do screenshare: qualquer
+        // <video> visível com trilha viva fora dos itens de webcam.
+        return [...document.querySelectorAll('video')].find(v => {
+            if (!v || v.dataset.localStream === 'true' || v.dataset.currentUserStream === 'true') return false;
+            if (v.closest('[data-user-name], [data-test="webcamVideoItem"], [data-test="webcamItem"], [data-test="webcamItemTalkingUser"]')) return false;
+            if (liveTracks(v, 'video').length === 0 || !(v.videoWidth > 0)) return false;
+            const r = v.getBoundingClientRect();
+            return r.width >= 200 && r.height >= 150;
+        }) || null;
+    }
+
     function describe() {
         const audio = audioInfo();
         const sources = cameraEntries().map(e => ({id: e.id, track_id: e.track.id, participant_id: e.participant_id,
             name: e.name, kind: 'video', width: e.video.videoWidth, height: e.video.videoHeight,
             audio_source_id: audio.find(a => a.participant_id === e.participant_id)?.id || null}));
-        const screen = document.querySelector('#screenshareVideo, #screenshareContainer video, [data-test="screenshareVideo"]');
+        const screen = findScreenshareVideo();
         if (screen && liveTracks(screen, 'video').length) sources.push({id: 'presentation', track_id: liveTracks(screen, 'video')[0].id, name: 'Compartilhamento de tela', kind: 'video', width: screen.videoWidth, height: screen.videoHeight});
         sources.push(...audio);
         return {sources, audio_individual_available: audio.length > 0, youtube: youtubeState()};
@@ -538,7 +554,7 @@
     function sourceTrack(id, kind) {
         if (kind === 'audio') return audioEntries().find(e => e.id === id)?.track;
         if (id === 'presentation') {
-            const video = document.querySelector('#screenshareVideo, #screenshareContainer video, [data-test="screenshareVideo"]');
+            const video = findScreenshareVideo();
             return video ? liveTracks(video, 'video')[0] : null;
         }
         return cameraEntries().find(e => e.id === id)?.track;

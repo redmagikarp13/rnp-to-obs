@@ -164,6 +164,16 @@ class ApiEventsAndHardeningTests(unittest.TestCase):
             self.assertEqual(r.status_code, 200)
         self.assertLessEqual(len(self.state.playback_stats), server._MAX_PLAYBACK_CLIENTS)
 
+    def test_presentation_refresh_and_server_restart_endpoints(self):
+        r_pres = self.client.post('/api/presentation/refresh')
+        self.assertEqual(r_pres.status_code, 200)
+        self.assertTrue(self.state.presentation_refresh_requested)
+        # Sem RNP_SUPERVISED=1, /api/server/restart orienta reinício manual com segurança
+        with patch.dict(os.environ, {'RNP_SUPERVISED': ''}, clear=False):
+            r_rst = self.client.post('/api/server/restart')
+            self.assertEqual(r_rst.status_code, 200)
+            self.assertEqual(r_rst.json()['status'], 'manual_restart_required')
+
 
 if __name__ == '__main__':
     unittest.main()

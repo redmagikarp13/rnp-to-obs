@@ -652,12 +652,32 @@
                     if (ctrlSpan) ctrlSpan.textContent = base + '/control';
                 }
                 const chkLan = document.getElementById('chkLanAccess');
+                const lanBadge = document.getElementById('lanLiveBadge');
+                const lanRestartRow = document.getElementById('lanRestartActionRow');
+                const bindHost = data.bind_host || '';
+                const lanListening = (bindHost === '0.0.0.0' || bindHost === '::');
                 if (chkLan && typeof data.lan_access === 'boolean' && document.activeElement !== chkLan) {
                     chkLan.checked = data.lan_access;
                     const lblLan = document.getElementById('lblLanAccess');
                     if (lblLan) lblLan.textContent = data.lan_access ? 'Ligado' : 'Desligado';
                     const boxLan = document.getElementById('lanUrlBox');
-                    if (boxLan) boxLan.style.display = data.lan_access ? 'block' : 'none';
+                    if (boxLan) boxLan.style.display = (data.lan_access || lanListening) ? 'block' : 'none';
+                }
+                if (lanBadge && typeof data.lan_access === 'boolean') {
+                    const needsRestart = (data.lan_access !== lanListening);
+                    if (needsRestart) {
+                        lanBadge.className = 'badge connecting';
+                        lanBadge.textContent = data.lan_access ? '⏳ Pendente reiniciar (só localhost)' : '⏳ Pendente reiniciar (ainda aberto)';
+                    } else if (lanListening) {
+                        lanBadge.className = 'badge connected';
+                        lanBadge.textContent = '🟢 Escutando na rede (0.0.0.0:' + (data.lan_port || location.port || '3333') + ')';
+                    } else {
+                        lanBadge.className = 'badge disconnected';
+                        lanBadge.textContent = '⚪ Somente local (127.0.0.1)';
+                    }
+                    if (lanRestartRow) {
+                        lanRestartRow.style.display = needsRestart ? 'flex' : 'none';
+                    }
                 }
                 
                 const badge = document.getElementById('statusBadge');
@@ -1351,16 +1371,73 @@
                 return;
             }
             if (hint) {
-                if (restart && checked) {
-                    hint.innerHTML = '⚠️ <strong>Reinicie o app</strong> para o servidor passar a escutar na rede. Depois use os links acima na outra máquina e, se preciso, libere a porta no Firewall do Windows.';
-                    hint.style.color = '#fbbf24';
-                } else if (restart && !checked) {
-                    hint.innerHTML = '⚠️ <strong>Reinicie o app</strong> para voltar a escutar só em localhost (mais seguro).';
+                const fwPort = location.port || '3333';
+                if (restart) {
+                    hint.innerHTML = '⚠️ <strong>Falta reiniciar o servidor!</strong> Enquanto não reiniciar, a porta ' + fwPort + ' continua escutando só neste computador (127.0.0.1). Clique em <strong>"Aplicar e Reiniciar Servidor Agora"</strong> ou feche e abra o aplicativo.';
                     hint.style.color = '#fbbf24';
                 } else {
+                    hint.innerHTML = '💡 Se não abrir na outra máquina, libere a porta ' + fwPort + ' no Firewall do Windows (Admin):';
                     hint.style.color = '';
                 }
             }
+            if (typeof fetchStatus === 'function') fetchStatus();
+        }
+
+        async function restartServerForLan(btn) {
+            if (btn) { btn.disabled = true; btn.textContent = '↻ Reiniciando servidor...'; }
+            try {
+                const res = await fetch('/api/server/restart', { method: 'POST' });
+                const data = await res.json().catch(() => ({}));
+                if (data && data.status === 'manual_restart_required') {
+                    alert(data.message || 'Feche e reabra o aplicativo (RNP to OBS) para aplicar o acesso em rede.');
+                    if (btn) { btn.disabled = false; btn.textContent = '↻ Aplicar e Reiniciar Servidor Agora'; }
+                    return;
+                }
+                for (let i = 0; i < 20; i++) {
+                    await new Promise(r => setTimeout(r, 600));
+                    try {
+                        const st = await fetch('/api/status?t=' + Date.now());
+                        if (st.ok) {
+                            location.reload();
+                            return;
+                        }
+                    } catch (_) {}
+                }
+                location.reload();
+            } catch (e) {
+                if (btn) { btn.disabled = false; btn.textContent = '↻ Aplicar e Reiniciar Servidor Agora'; }
+                showSaveNotice(false, 'Falha ao reiniciar servidor');
+            }
+        }
+
+        function copyFirewallCmd(btnElement) {
+            const code = document.getElementById('lanFwCmd');
+            const cmd = code ? code.textContent.trim() : '';
+            if (!cmd) return;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(cmd).catch(() => fallbackCopy(cmd));
+            } else {
+                fallbackCopy(cmd);
+            }
+            const toast = document.getElementById('saveToast');
+            if (toast) {
+                toast.innerText = '🔥 Comando de Firewall copiado! Execute em PowerShell/CMD como Admin.';
+                toast.style.display = 'inline-block';
+                setTimeout(() => { toast.style.display = 'none'; }, 3500);
+            }
+            if (btnElement) {
+                const orig = btnElement.innerHTML;
+                btnElement.innerHTML = '✅ Comando copiado!';
+                setTimeout(() => { btnElement.innerHTML = orig; }, 1600);
+            }
+        }
+
+        async function refreshPresentation(btn) {
+            if (btn) { btn.disabled = true; btn.textContent = '🔄 Sincronizando...'; }
+            await postSave('/api/presentation/refresh', {});
+            setTimeout(() => {
+                if (btn) { btn.disabled = false; btn.textContent = '🔄 Sincronizar Slides'; }
+            }, 1200);
         }
 
         // Copia uma URL LAN (usa o IP da rede, não o localhost do dock). Ideal para

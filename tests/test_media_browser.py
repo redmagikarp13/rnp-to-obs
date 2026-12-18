@@ -1865,6 +1865,94 @@ class BrowserMediaTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(0.45)
             await self.receiver.wait_for_function("(document.querySelector('.feat-text')?.textContent || '').includes('Segunda msg')", timeout=8000)
 
+    async def test_stage_expande_slide_pequeno_para_preencher_container(self):
+        # Cria slide pequeno (640x360) e verifica no /stage (1280x720) que .slide-frame
+        # escala para cima preenchendo a largura/altura útil do .slide-container.
+        await self.producer.evaluate("""() => {
+            const slide = document.createElement('div');
+            slide.id = 'presentationContainer';
+            slide.textContent = 'Slide Compacto';
+            slide.style.cssText = 'width:640px;height:360px;background:#ffffff;color:#111';
+            document.body.appendChild(slide);
+        }""")
+        self.state.stage_preset = 'top-bar'
+        task = asyncio.create_task(server.sync_loop())
+        try:
+            for _ in range(50):
+                if self.state.latest_presentation_frame:
+                    break
+                await asyncio.sleep(.1)
+            self.assertIsNotNone(self.state.latest_presentation_frame)
+            await self.receiver.set_viewport_size({'width': 1920, 'height': 1080})
+            await self.receiver.goto(self.url + '/stage')
+            await self.receiver.wait_for_function(
+                "document.querySelector('.slide-frame img#stage_slide_img')?.naturalWidth > 0 && "
+                "document.querySelector('.slide-frame').getBoundingClientRect().height > 680",
+                timeout=10000,
+            )
+            dims = await self.receiver.evaluate("""() => ({
+                sc: document.querySelector('.slide-container').getBoundingClientRect(),
+                sf: document.querySelector('.slide-frame').getBoundingClientRect(),
+            })""")
+            self.assertGreater(dims['sf']['width'], 1100)
+            self.assertGreater(dims['sf']['height'], 680)
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    async def test_screenshare_mconf_selector_generico_vira_presentation_e_volta_para_slide(self):
+        self.state.webrtc_only = True
+        await self.producer.evaluate("""() => {
+            const slide = document.createElement('div');
+            slide.id = 'presentationContainer';
+            slide.textContent = 'Pauta Original';
+            slide.style.cssText = 'width:640px;height:360px;background:white';
+            document.body.appendChild(slide);
+        }""")
+        task = asyncio.create_task(server.sync_loop())
+        try:
+            for _ in range(40):
+                if self.state.latest_presentation_frame:
+                    break
+                await asyncio.sleep(.1)
+            await self.receiver.goto(self.url + '/stage')
+            await self.receiver.wait_for_function("document.querySelector('.slide-frame img#stage_slide_img')?.naturalWidth > 0", timeout=10000)
+
+            # Simula fork MConf com seletor diferente (.custom-screenshare-box > video)
+            await self.producer.evaluate("""() => {
+                const c = document.createElement('canvas');
+                c.width = 640; c.height = 360;
+                const ctx = c.getContext('2d');
+                ctx.fillStyle = '#0ea5e9'; ctx.fillRect(0, 0, 640, 360);
+                const stream = c.captureStream(15);
+                window._mconfScreenStream = stream;
+                const box = document.createElement('div');
+                box.className = 'custom-screenShare-box';
+                box.style.cssText = 'width:640px;height:360px';
+                const v = document.createElement('video');
+                v.autoplay = true; v.muted = true; v.playsInline = true;
+                v.style.cssText = 'width:640px;height:360px;display:block';
+                v.srcObject = stream;
+                box.appendChild(v);
+                document.body.appendChild(box);
+                v.play().catch(() => {});
+            }""")
+            await self.receiver.wait_for_function("document.querySelector('.slide-frame video[data-source-id=\"presentation\"]') !== null", timeout=12000)
+
+            # Encerra compartilhamento -> volta imediatamente para #stage_slide_img
+            await self.producer.evaluate("""() => {
+                window._mconfScreenStream?.getTracks().forEach(t => t.stop());
+                document.querySelector('.custom-screenShare-box')?.remove();
+            }""")
+            await self.receiver.wait_for_function(
+                "document.querySelector('.slide-frame video[data-source-id=\"presentation\"]') === null && "
+                "(document.querySelector('.slide-frame img#stage_slide_img')?.naturalWidth || 0) > 0",
+                timeout=12000,
+            )
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
 
 if __name__ == '__main__':
     unittest.main()

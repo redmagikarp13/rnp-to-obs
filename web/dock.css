@@ -195,6 +195,12 @@ input[type="checkbox"], input[type="range"] { accent-color: var(--ok); }
     border-color: var(--danger-border);
     color: #ffffff;
 }
+.btn-warn {
+    background: var(--surface-2);
+    border-color: var(--warn);
+    color: var(--text);
+    font-weight: 800;
+}
 .btn-copy {
     font-size: 11.5px;
     padding: 6px 10px;

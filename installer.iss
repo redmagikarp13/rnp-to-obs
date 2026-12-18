@@ -2,7 +2,7 @@
 ; Desenvolvido para Cefor / Ifes
 
 #define MyAppName "RNP to OBS"
-#define MyAppVersion "1.1.21"
+#define MyAppVersion "1.1.22"
 #define MyAppPublisher "Cefor / Ifes"
 #define MyAppExeName "RNP to OBS.exe"
 #define MyAppIcon "app_icon.ico"
@@ -39,7 +39,12 @@ Name: "{autoprograms}\{#MyAppName}\Desinstalar {#MyAppName}"; Filename: "{uninst
 Name: "{autodesktop}\{#MyAppName} - Painel de Controle"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppIcon}"; Tasks: desktopicon
 
 [Run]
+Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""RNP to OBS (LAN 3333)"""; Flags: runhidden; StatusMsg: "Atualizando regra de Firewall..."
+Filename: "netsh.exe"; Parameters: "advfirewall firewall add rule name=""RNP to OBS (LAN 3333)"" dir=in action=allow protocol=TCP localport=3333"; Flags: runhidden; StatusMsg: "Liberando acesso LAN na porta 3333..."
 Filename: "{app}\{#MyAppExeName}"; Description: "Abrir o {#MyAppName} agora"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""RNP to OBS (LAN 3333)"""; Flags: runhidden; RunOnceId: "DelRnpFwRule"
 
 [Code]
 function InitializeSetup(): Boolean;
