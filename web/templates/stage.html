@@ -482,9 +482,9 @@
     <script>
         const container = document.getElementById('stage-container');
         let currentStageSignature = '';
-        let stageBusy = false, lastSlideRefresh = 0;
+        let stageBusy = false, pendingStageUpdate = false, lastSlideRefresh = 0, lastPresSeq = -1;
         const useWebRTC = __TPL_WEBRTC_ONLY_JSON__;
-        const stageMedia = useWebRTC ? new RnpStageMedia(container) : null;
+        const stageMedia = useWebRTC ? new RnpStageMedia(container, { onChange: () => updateStage() }) : null;
         let ytHost = null, ytPlayer = null, ytApiLoading = false, stageYt = null;
         let camFmt = 'original';
         let activePreset = 'side-by-side';
@@ -519,7 +519,10 @@
         const urlOverrideCamFmt = "__TPL_CAMFMT__";
 
         async function updateStage(pushedData) {
-            if (stageBusy && !pushedData) return;
+            if (stageBusy) {
+                if (!pushedData) pendingStageUpdate = true;
+                return;
+            }
             stageBusy = true;
             stageMedia?.refresh();
             try {
@@ -577,7 +580,9 @@
                         ensureYt();
                         slideFrame.appendChild(ytHost);
                     } else if (!useWebRTC || data.has_presentation) {
-                        slideFrame.innerHTML = '<img id="stage_slide_img" src="/raw_frame/presentation">';
+                        slideFrame.innerHTML = '<img id="stage_slide_img" src="/raw_frame/presentation?t=' + Date.now() + '">';
+                        lastSlideRefresh = Date.now();
+                        lastPresSeq = Number(data.presentation_seq || 0);
                     } else {
                         // Sem slide, sem vídeo e sem YouTube: o frame ficaria VAZIO. Num
                         // overlay transparente do OBS, pintar a caixa #090d16 viraria um
@@ -796,10 +801,12 @@
                 }
 
                 // Atualizar frames ao vivo diretamente da memória
+                const curPresSeq = Number(data.presentation_seq || 0);
                 const slideImg = document.getElementById('stage_slide_img');
-                if (slideImg && (!useWebRTC || Date.now() - lastSlideRefresh >= 1000)) {
+                if (slideImg && (!useWebRTC || curPresSeq !== lastPresSeq || Date.now() - lastSlideRefresh >= 1000)) {
                     slideImg.src = '/raw_frame/presentation?t=' + Date.now();
                     lastSlideRefresh = Date.now();
+                    lastPresSeq = curPresSeq;
                 }
 
                 // Sinaliza quem fala na name-tag existente (sem duplicar identificação).
@@ -1024,6 +1031,10 @@
                 } catch (sizeErr) {}
                 stageMedia?.reconcile();
                 stageBusy = false;
+                if (pendingStageUpdate) {
+                    pendingStageUpdate = false;
+                    setTimeout(() => updateStage(), 0);
+                }
             }
         }
 

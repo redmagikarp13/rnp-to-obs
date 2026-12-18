@@ -91,15 +91,51 @@ class ApiEventsAndHardeningTests(unittest.TestCase):
 
     def test_overlays_and_dock_load_overlay_events_and_local_fonts(self):
         for route in ('/control', '/stage', '/libras', '/poll', '/tv', '/cameras/grid', '/chat', '/chat/featured'):
-            html = self.client.get(route).text
+            res = self.client.get(route)
+            html = res.text
             self.assertIn('/assets/overlay-events.js', html, f'{route} deve carregar overlay-events.js')
             self.assertNotIn('fonts.googleapis.com', html, f'{route} não deve depender do Google Fonts CDN')
+            self.assertIn('no-store', res.headers.get('cache-control', ''), f'{route} deve desabilitar cache no CEF/OBS')
         fonts_css = self.client.get('/assets/fonts.css')
         self.assertEqual(fonts_css.status_code, 200)
         self.assertIn('/assets/fonts/', fonts_css.text)
         js = self.client.get('/assets/overlay-events.js')
         self.assertEqual(js.status_code, 200)
         self.assertIn('WebSocket', js.text)
+
+    def test_extract_rnp_poll_resets_dismissed_on_repeated_poll_same_question(self):
+        polls = [
+            {'is_active': True, 'status': 'voting', 'question': 'Opções da Enquete', 'options': [{'id': 0, 'text': 'Sim', 'votes': 0, 'percentage': 0}], 'total_votes': 0, 'published': False},
+            {'is_active': True, 'status': 'published', 'question': 'Opções da Enquete', 'options': [{'id': 0, 'text': 'Sim', 'votes': 5, 'percentage': 100}], 'total_votes': 5, 'published': True, '_instance_key': 'chat:1'},
+            {'is_active': True, 'status': 'voting', 'question': 'Opções da Enquete', 'options': [{'id': 0, 'text': 'Sim', 'votes': 0, 'percentage': 0}], 'total_votes': 0, 'published': False},
+            {'is_active': True, 'status': 'published', 'question': 'Opções da Enquete', 'options': [{'id': 0, 'text': 'Sim', 'votes': 3, 'percentage': 100}], 'total_votes': 3, 'published': True, '_instance_key': 'chat:2'},
+        ]
+
+        class _FakeFrame:
+            def __init__(self, seq):
+                self._seq = iter(seq)
+            async def evaluate(self, _script):
+                return next(self._seq)
+
+        async def _run():
+            frame = _FakeFrame(polls)
+            await server.extract_rnp_poll(frame)
+            n1 = self.state.poll_nonce
+            await server.extract_rnp_poll(frame)
+            n2 = self.state.poll_nonce
+            self.assertGreater(n2, n1)
+            self.state.poll_dismissed = True
+            await server.extract_rnp_poll(frame)
+            n3 = self.state.poll_nonce
+            self.assertFalse(self.state.poll_dismissed)
+            self.assertGreater(n3, n2)
+            self.state.poll_dismissed = True
+            await server.extract_rnp_poll(frame)
+            n4 = self.state.poll_nonce
+            self.assertFalse(self.state.poll_dismissed)
+            self.assertGreater(n4, n3)
+
+        asyncio.run(_run())
 
     def test_ws_events_delivers_snapshot_and_push_on_mutation(self):
         with self.client.websocket_connect('/ws/events?topics=status,poll') as ws:

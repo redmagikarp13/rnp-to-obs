@@ -25,6 +25,12 @@
             }, fallbackMs);
         }
 
+        function onVisibilityChange() {
+            if (!closed && !document.hidden && fallback) {
+                fallback();
+            }
+        }
+
         function stopFallback() {
             if (!fallbackTimer) return;
             clearInterval(fallbackTimer);
@@ -88,6 +94,7 @@
         function cleanup() {
             closed = true;
             stopFallback();
+            document.removeEventListener('visibilitychange', onVisibilityChange);
             if (reconnectTimer) {
                 clearTimeout(reconnectTimer);
                 reconnectTimer = null;
@@ -98,6 +105,7 @@
             }
         }
 
+        document.addEventListener('visibilitychange', onVisibilityChange);
         window.addEventListener('pagehide', cleanup);
         window.addEventListener('beforeunload', cleanup);
         connect();

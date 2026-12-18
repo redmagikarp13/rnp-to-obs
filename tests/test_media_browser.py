@@ -1775,6 +1775,96 @@ class BrowserMediaTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(source == 'cam-w_a' for source in self.offers), self.offers)
         self.assertEqual(await self.receiver.locator('#source').input_value(), '')
 
+    async def test_stage_restaura_slide_padrao_apos_fechar_compartilhamento(self):
+        self.state.webrtc_only = True
+        await self.producer.evaluate("""() => {
+            const slide = document.createElement('div');
+            slide.id = 'presentationContainer';
+            slide.textContent = 'Slide Inicial';
+            slide.style.cssText = 'width:320px;height:180px;background:white';
+            document.body.appendChild(slide);
+        }""")
+        task = asyncio.create_task(server.sync_loop())
+        try:
+            for _ in range(50):
+                if self.state.latest_presentation_frame:
+                    break
+                await asyncio.sleep(.1)
+            self.assertIsNotNone(self.state.latest_presentation_frame)
+            await self.receiver.goto(self.url + '/stage')
+            await self.receiver.wait_for_function("document.querySelector('.slide-frame img#stage_slide_img')?.naturalWidth > 0", timeout=10000)
+
+            # Compartilhamento de tela entra na sala (WebRTC presentation) -> slide sai e entra o vídeo
+            await self.producer.evaluate("""() => {
+                const c = document.createElement('canvas');
+                c.width = 320; c.height = 180;
+                const ctx = c.getContext('2d');
+                ctx.fillStyle = '#06b6d4'; ctx.fillRect(0, 0, 320, 180);
+                const stream = c.captureStream(15);
+                window._testScreenStream = stream;
+                const v = document.createElement('video');
+                v.id = 'screenshareVideo';
+                v.autoplay = true; v.muted = true; v.playsInline = true;
+                v.style.cssText = 'width:320px;height:180px;display:block';
+                v.srcObject = stream;
+                document.body.appendChild(v);
+                v.play().catch(() => {});
+            }""")
+            await self.receiver.wait_for_function("document.querySelector('.slide-frame video[data-source-id=\"presentation\"]') !== null", timeout=12000)
+
+            # Fecha compartilhamento deixando até um <video> com track encerrada no DOM
+            await self.producer.evaluate("""() => {
+                window._testScreenStream?.getTracks().forEach(t => t.stop());
+                document.getElementById('screenshareVideo')?.remove();
+            }""")
+            await self.receiver.wait_for_function(
+                "document.querySelector('.slide-frame video[data-source-id=\"presentation\"]') === null && "
+                "(document.querySelector('.slide-frame img#stage_slide_img')?.naturalWidth || 0) > 0",
+                timeout=12000,
+            )
+            self.assertFalse(self.state.screenshare_active)
+            self.assertIsNotNone(self.state.latest_presentation_frame)
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    async def test_poll_e_featured_atualizam_ao_vivo_inclusive_repetidas_e_troca_rapida(self):
+        async with httpx.AsyncClient() as client:
+            await self.receiver.goto(self.url + '/poll')
+            # Simula primeira enquete e depois força expiração/ocultamento e segunda enquete com mesma pergunta
+            self.state.poll_display_mode = 'always'
+            self.state.poll_display_duration = 1
+            self.state.poll_data = {
+                'question': 'Opções da Enquete',
+                'options': [{'id': 0, 'text': 'Sim', 'votes': 3, 'percentage': 100}],
+                'total_votes': 3, 'is_active': True, 'status': 'published', 'published': True,
+            }
+            self.state.poll_nonce += 1
+            server.events_hub.notify('poll', 'status')
+            await self.receiver.wait_for_function("document.querySelector('.poll-box') !== null", timeout=8000)
+            # Aguarda o auto-hide de 1s esconder a enquete
+            await self.receiver.wait_for_function("document.querySelector('.poll-box') === null", timeout=8000)
+
+            # Segunda enquete com MESMA pergunta e MESMAS opções (comum em votações seguidas)
+            self.state.poll_data = {
+                'question': 'Opções da Enquete',
+                'options': [{'id': 0, 'text': 'Sim', 'votes': 0, 'percentage': 0}],
+                'total_votes': 0, 'is_active': True, 'status': 'voting', 'published': False,
+            }
+            self.state.poll_nonce += 1
+            server.events_hub.notify('poll', 'status')
+            await self.receiver.wait_for_function("document.querySelector('.poll-box') !== null", timeout=8000)
+
+            # Agora valida /chat/featured sem race ao limpar e destacar em sequência rápida
+            await self.receiver.goto(self.url + '/chat/featured')
+            await client.post(self.url + '/api/chat/highlight', json={'message': {'id': '1', 'user': 'Ana', 'text': 'Primeira msg', 'source': 'rnp'}})
+            await self.receiver.wait_for_function("(document.querySelector('.feat-text')?.textContent || '').includes('Primeira msg')", timeout=8000)
+            await client.post(self.url + '/api/chat/highlight', json={'message': None})
+            await asyncio.sleep(0.05)
+            await client.post(self.url + '/api/chat/highlight', json={'message': {'id': '2', 'user': 'Beto', 'text': 'Segunda msg', 'source': 'youtube'}})
+            await asyncio.sleep(0.45)
+            await self.receiver.wait_for_function("(document.querySelector('.feat-text')?.textContent || '').includes('Segunda msg')", timeout=8000)
+
 
 if __name__ == '__main__':
     unittest.main()

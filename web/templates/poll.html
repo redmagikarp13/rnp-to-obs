@@ -375,8 +375,10 @@
         let currentSig = '';
         let timerCountdown = null;
         let timerHideTimeout = null;
+        let hideAnimTimer = null;
         let isCardVisible = false;
         let lastKnownPollId = '';
+        let lastKnownPublished = false;
         let lastProcessedNonce = -1;
         let isDismissed = false;
 
@@ -385,20 +387,28 @@
         const urlOverrideTheme = "__TPL_THEME__";
 
         function hidePoll() {
+            if (hideAnimTimer) {
+                clearTimeout(hideAnimTimer);
+                hideAnimTimer = null;
+            }
             const box = container.querySelector('.poll-box');
             if (box) {
                 box.classList.add('is-exiting');
-                setTimeout(() => {
+                hideAnimTimer = setTimeout(() => {
                     container.innerHTML = '';
                     isCardVisible = false;
+                    currentSig = '';
+                    hideAnimTimer = null;
                 }, 380);
             } else {
                 container.innerHTML = '';
                 isCardVisible = false;
+                currentSig = '';
             }
             if (timerCountdown) clearInterval(timerCountdown);
             if (timerHideTimeout) clearTimeout(timerHideTimeout);
             isDismissed = true;
+            currentSig = '';
         }
 
         async function updatePoll(pushedData) {
@@ -429,12 +439,23 @@
                 if (pollId !== lastKnownPollId) {
                     lastKnownPollId = pollId;
                     isDismissed = false;
+                    currentSig = '';
                 }
+
+                // Se acabou de passar de votação aberta para resultados publicados, libera exibição
+                if (isPublished && !lastKnownPublished) {
+                    isDismissed = false;
+                    currentSig = '';
+                }
+                lastKnownPublished = isPublished;
 
                 // Se o operador alterou a enquete ou clicou no Dock (novo nonce gerado)
                 if (nonce !== lastProcessedNonce) {
                     lastProcessedNonce = nonce;
-                    if (forceVisible || !dismissed) isDismissed = false;
+                    if (forceVisible || !dismissed) {
+                        isDismissed = false;
+                        currentSig = '';
+                    }
                 }
                 if (!dismissed && mode === 'always') {
                     isDismissed = false;
@@ -471,6 +492,10 @@
         }
 
         function renderCard(poll, isPublished, duration, theme) {
+            if (hideAnimTimer) {
+                clearTimeout(hideAnimTimer);
+                hideAnimTimer = null;
+            }
             let optsHtml = '';
             (poll.options || []).forEach(opt => {
                 const pct = opt.percentage || (poll.total_votes > 0 ? Math.round((opt.votes / poll.total_votes) * 100) : 0);

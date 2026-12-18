@@ -172,32 +172,38 @@ def register_overlay_routes(
         camfmt: Optional[str] = None,
     ):
         state = get_state()
-        return HTMLResponse(render_template(
-            "stage.html",
-            NAME_TAG_CSS=NAME_TAG_CSS,
-            CAM_FORMAT_CSS=CAM_FORMAT_CSS,
-            SPEAKING_CSS=SPEAKING_CSS,
-            WEBRTC_ONLY_JSON=json.dumps(state.webrtc_only),
-            PRESET=preset or "",
-            LIBRAS_SIZE=libras_size or "",
-            CAMFMT=camfmt or "",
-            PCM_AUDIO_SCRIPT=PCM_AUDIO_SCRIPT,
-        ))
+        return HTMLResponse(
+            content=render_template(
+                "stage.html",
+                NAME_TAG_CSS=NAME_TAG_CSS,
+                CAM_FORMAT_CSS=CAM_FORMAT_CSS,
+                SPEAKING_CSS=SPEAKING_CSS,
+                WEBRTC_ONLY_JSON=json.dumps(state.webrtc_only),
+                PRESET=preset or "",
+                LIBRAS_SIZE=libras_size or "",
+                CAMFMT=camfmt or "",
+                PCM_AUDIO_SCRIPT=PCM_AUDIO_SCRIPT,
+            ),
+            headers=_NO_CACHE_CONTROL_HEADERS,
+        )
 
     @app.get("/libras")
     async def get_libras_overlay(cam_id: Optional[str] = None, camfmt: Optional[str] = None):
         state = get_state()
         fallback_img = "" if state.webrtc_only else '<img id="librasFeed" src="/raw_frame/camera/1">'
-        return HTMLResponse(render_template(
-            "libras.html",
-            NAME_TAG_CSS=NAME_TAG_CSS,
-            CAM_FORMAT_CSS=CAM_FORMAT_CSS,
-            SPEAKING_CSS=SPEAKING_CSS,
-            LIBRAS_FALLBACK_IMG=fallback_img,
-            CAM_ID=cam_id or "",
-            CAMFMT=camfmt or "",
-            WEBRTC_ONLY_JSON=json.dumps(state.webrtc_only),
-        ))
+        return HTMLResponse(
+            content=render_template(
+                "libras.html",
+                NAME_TAG_CSS=NAME_TAG_CSS,
+                CAM_FORMAT_CSS=CAM_FORMAT_CSS,
+                SPEAKING_CSS=SPEAKING_CSS,
+                LIBRAS_FALLBACK_IMG=fallback_img,
+                CAM_ID=cam_id or "",
+                CAMFMT=camfmt or "",
+                WEBRTC_ONLY_JSON=json.dumps(state.webrtc_only),
+            ),
+            headers=_NO_CACHE_CONTROL_HEADERS,
+        )
 
     @app.get("/poll")
     async def get_poll_overlay(
@@ -205,19 +211,22 @@ def register_overlay_routes(
         duration: Optional[int] = None,
         theme: Optional[str] = None,
     ):
-        return HTMLResponse(render_template(
-            "poll.html",
-            MODE=mode or "",
-            DURATION_JS=duration if duration is not None else "null",
-            THEME=theme or "",
-        ))
+        return HTMLResponse(
+            content=render_template(
+                "poll.html",
+                MODE=mode or "",
+                DURATION_JS=duration if duration is not None else "null",
+                THEME=theme or "",
+            ),
+            headers=_NO_CACHE_CONTROL_HEADERS,
+        )
 
     @app.get("/tv")
     async def get_tv_page(chat: Optional[str] = None):
         chat_flag = "0" if (chat is not None and str(chat).lower() in ("0", "false", "off", "no")) else "1"
         return HTMLResponse(
             content=render_template("tv.html", CHAT_FLAG=chat_flag),
-            headers=_NO_CACHE_HEADERS,
+            headers=_NO_CACHE_CONTROL_HEADERS,
         )
 
     @app.get("/cameras/grid")
@@ -229,17 +238,20 @@ def register_overlay_routes(
         camfmt: Optional[str] = None,
     ):
         state = get_state()
-        return HTMLResponse(render_template(
-            "cameras_grid.html",
-            NAME_TAG_CSS=NAME_TAG_CSS,
-            CAM_FORMAT_CSS=CAM_FORMAT_CSS,
-            SPEAKING_CSS=SPEAKING_CSS,
-            LAYOUT=layout or "",
-            NAMES_JS=names if names is not None else "null",
-            STYLE=style or "",
-            CAMFMT=camfmt or "",
-            WEBRTC_ONLY_JSON=json.dumps(state.webrtc_only),
-        ))
+        return HTMLResponse(
+            content=render_template(
+                "cameras_grid.html",
+                NAME_TAG_CSS=NAME_TAG_CSS,
+                CAM_FORMAT_CSS=CAM_FORMAT_CSS,
+                SPEAKING_CSS=SPEAKING_CSS,
+                LAYOUT=layout or "",
+                NAMES_JS=names if names is not None else "null",
+                STYLE=style or "",
+                CAMFMT=camfmt or "",
+                WEBRTC_ONLY_JSON=json.dumps(state.webrtc_only),
+            ),
+            headers=_NO_CACHE_CONTROL_HEADERS,
+        )
 
     @app.get("/chat")
     async def get_chat_overlay(
@@ -249,26 +261,35 @@ def register_overlay_routes(
         avatar: Optional[int] = None,
         source: Optional[str] = None,
     ):
-        return HTMLResponse(render_template(
-            "chat.html",
-            STYLE=style or "",
-            SIZE=size or "",
-            MAX_MSGS_JS=max_msgs if max_msgs is not None else "null",
-            AVATAR_JS=avatar if avatar is not None else "null",
-            SOURCE=source or "",
-        ))
+        return HTMLResponse(
+            content=render_template(
+                "chat.html",
+                STYLE=style or "",
+                SIZE=size or "",
+                MAX_MSGS_JS=max_msgs if max_msgs is not None else "null",
+                AVATAR_JS=avatar if avatar is not None else "null",
+                SOURCE=source or "",
+            ),
+            headers=_NO_CACHE_CONTROL_HEADERS,
+        )
 
     @app.get("/chat/featured")
     async def get_chat_featured_overlay(
         style: Optional[str] = None,
         avatar: Optional[int] = None,
     ):
-        return HTMLResponse(render_template(
-            "chat_featured.html",
-            AVATAR_JS=avatar if avatar is not None else "null",
-            STYLE=style or "",
-        ))
+        return HTMLResponse(
+            content=render_template(
+                "chat_featured.html",
+                AVATAR_JS=avatar if avatar is not None else "null",
+                STYLE=style or "",
+            ),
+            headers=_NO_CACHE_CONTROL_HEADERS,
+        )
 
     @app.get("/presentation")
     async def get_presentation_overlay():
-        return HTMLResponse(render_template("presentation.html"))
+        return HTMLResponse(
+            content=render_template("presentation.html"),
+            headers=_NO_CACHE_CONTROL_HEADERS,
+        )

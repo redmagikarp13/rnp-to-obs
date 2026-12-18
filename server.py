@@ -216,6 +216,8 @@ class BridgeState:
         self.playwright = None
         self.latest_camera_frames: Dict[str, bytes] = {}
         self.latest_presentation_frame: Optional[bytes] = None
+        self.presentation_seq: int = 0
+        self._last_poll_instance_key: Optional[str] = None
         self.pcm_clients: Set[WebSocket] = set()
         self.peaks_clients: Set[WebSocket] = set()
         # Filas por cliente (bounded) para o broadcast de áudio/picos. Cada cliente
@@ -901,7 +903,11 @@ async def stop_connection():
     state.libras_camera_ids.clear()
     state.libras_disabled_camera_ids.clear()
     state.latest_presentation_frame = None
+    state.presentation_seq = 0
+    state.screenshare_active = False
+    state.presentation_mode = "Nenhum"
     state.poll_data = None
+    state._last_poll_instance_key = None
     log("Desconectado.")
 
 # Batida de 50 ms cujo excedente e o tempo em que o event-loop nao conseguirou
@@ -1428,8 +1434,16 @@ async def sync_loop():
                         window._rnpHiddenMicPopups = (window._rnpHiddenMicPopups || 0) + 1;
                     }
                 }
-                const vid = document.querySelector('#screenshareVideo, #screenshareContainer video, [data-test="screenshareVideo"]');
-                if (vid && vid.videoWidth > 0) {
+                const vidCandidates = Array.from(document.querySelectorAll('#screenshareVideo, #screenshareContainer video, [data-test="screenshareVideo"]'));
+                const vid = vidCandidates.find(v => {
+                    if (!v || !(v.videoWidth > 0)) return false;
+                    const rect = v.getBoundingClientRect();
+                    if (rect.width <= 0 || rect.height <= 0) return false;
+                    const tracks = v.srcObject && v.srcObject.getVideoTracks ? v.srcObject.getVideoTracks() : [];
+                    if (tracks.length > 0 && !tracks.some(t => t.readyState === 'live')) return false;
+                    return true;
+                });
+                if (vid) {
                     if (!captureJpeg) return { mode: 'screenshare', frame: null };
                     if (!window._screenCanvas) {
                         window._screenCanvas = document.createElement('canvas');
@@ -1445,25 +1459,40 @@ async def sync_loop():
                     ctx.drawImage(vid, 0, 0, w, h);
                     return { mode: 'screenshare', frame: canvas.toDataURL('image/jpeg', 0.80).slice(23) };
                 }
-                const pres = document.querySelector('#presentationContainer, [data-test="presentationContainer"], [data-test="presentationArea"], [class*="presentationWrapper"]');
-                if (pres && pres.offsetWidth > 0 && pres.offsetHeight > 0) {
+                const presCandidates = Array.from(document.querySelectorAll('#presentationContainer, [data-test="presentationContainer"], [data-test="presentationArea"], [class*="presentationWrapper"]'));
+                const pres = presCandidates.find(p => p && p.offsetWidth > 0 && p.offsetHeight > 0);
+                if (pres) {
                     const img = pres.querySelector('image, img');
                     const src = img ? (img.getAttribute('href') || img.getAttribute('xlink:href') || img.src || '') : '';
                     const sig = `${pres.offsetWidth}x${pres.offsetHeight}:${src}:${pres.querySelectorAll('g,path,text,shape,line,rect,circle,polyline,polygon').length}:${(pres.textContent || '').length}:${window._rnpHiddenMicPopups || 0}`;
                     return { mode: 'slides', sig };
                 }
+                // Se o BBB minimizou a apresentação após fechar o compartilhamento de tela,
+                // restaura pelo botão explícito de apresentação (nunca toca em botões de enquete).
+                const nowRestoreMs = Date.now();
+                if (!window._rnpLastRestorePresAt || (nowRestoreMs - window._rnpLastRestorePresAt) > 5000) {
+                    const restoreBtn = document.querySelector('[data-test="restorePresentation"], button[aria-label*="Restaurar apresentação" i], button[aria-label*="Restore presentation" i]');
+                    if (restoreBtn && !restoreBtn.disabled && !restoreBtn.closest('#polling-container, [data-test*="poll" i], [class*="poll" i]')) {
+                        window._rnpLastRestorePresAt = nowRestoreMs;
+                        restoreBtn.click();
+                    }
+                }
                 return null;
             }''', not state.webrtc_only), timeout=SYNC_EVAL_TIMEOUT)
+
+            prev_pres_state = (state.screenshare_active, state.presentation_mode, state.latest_presentation_frame is not None)
+            prev_pres_bytes = state.latest_presentation_frame
 
             if screen_data and screen_data.get('mode') == 'screenshare':
                 state.latest_presentation_frame = base64.b64decode(screen_data['frame']) if screen_data['frame'] else None
                 state.screenshare_active = True
                 state.presentation_mode = "Tela Compartilhada (2.5K/1080p)"
+                last_slide_sig = None
             else:
                 now = time.time()
                 slide_sig = screen_data.get('sig') if screen_data and screen_data.get('mode') == 'slides' else None
-                slide_changed = (slide_sig is not None and slide_sig != last_slide_sig) or state.latest_presentation_frame is None
-                if now - last_slide_check >= 1.0:
+                slide_changed = (slide_sig is not None and slide_sig != last_slide_sig) or (slide_sig is not None and state.latest_presentation_frame is None)
+                if slide_changed or (now - last_slide_check >= 1.0):
                     last_slide_check = now
                     ext_video_loc = target_frame.locator('[data-test="videoPlayer"], div[class*="videoPlayer"], [data-test="externalVideoPlayer"], #external-video-player, div[class*="externalVideo"]')
                     if await ext_video_loc.count() > 0 and await ext_video_loc.first.is_visible():
@@ -1476,18 +1505,37 @@ async def sync_loop():
                                 pass
                         state.screenshare_active = True
                         state.presentation_mode = "Vídeo do YouTube (RNP)"
-                    elif slide_Changed_or_due := (slide_changed or (now - last_slide_shot >= 5.0)):
+                    elif slide_changed or (now - last_slide_shot >= 5.0):
                         pres_loc = target_frame.locator('#presentationContainer, [data-test="presentationContainer"], [data-test="presentationArea"], [class*="presentationWrapper"]')
-                        if await pres_loc.count() > 0 and await pres_loc.first.is_visible():
+                        pres_count = await pres_loc.count()
+                        captured_slide = False
+                        for idx in range(pres_count):
+                            cand = pres_loc.nth(idx)
                             try:
-                                slide_bytes = await pres_loc.first.screenshot(type="jpeg", quality=80, timeout=3000, animations="allow")
+                                if not await cand.is_visible():
+                                    continue
+                                slide_bytes = await cand.screenshot(type="jpeg", quality=80, timeout=3000, animations="allow")
                                 state.latest_presentation_frame = slide_bytes
                                 state.screenshare_active = False
                                 state.presentation_mode = "Slides / Apresentação"
                                 last_slide_sig = slide_sig
                                 last_slide_shot = now
+                                captured_slide = True
+                                break
                             except Exception:
-                                pass
+                                continue
+                        if not captured_slide and screen_data is None and state.screenshare_active:
+                            state.screenshare_active = False
+                            state.presentation_mode = "Nenhum"
+                    elif screen_data is None and state.screenshare_active:
+                        state.screenshare_active = False
+                        state.presentation_mode = "Nenhum"
+
+            if state.latest_presentation_frame != prev_pres_bytes:
+                state.presentation_seq += 1
+                events_hub.notify("status")
+            elif (state.screenshare_active, state.presentation_mode, state.latest_presentation_frame is not None) != prev_pres_state:
+                events_hub.notify("status")
 
             now_tick = time.time()
 
@@ -1876,7 +1924,8 @@ async def extract_rnp_poll(target_frame):
                             question: question,
                             options: options,
                             total_votes: totalVotes,
-                            published: true
+                            published: true,
+                            _instance_key: 'chat:' + chatPolls.length
                         };
                     }
                 }
@@ -1924,12 +1973,31 @@ async def extract_rnp_poll(target_frame):
             }'''), timeout=SYNC_EVAL_TIMEOUT)
 
         if poll_info:
-            if not state.poll_data or state.poll_data.get('question') != poll_info.get('question'):
-                state.poll_dismissed = False
+            instance_key = poll_info.pop('_instance_key', None) if isinstance(poll_info, dict) else None
             prev_poll = state.poll_data
+            prev_opts = [o.get('text') for o in (prev_poll or {}).get('options', [])]
+            curr_opts = [o.get('text') for o in poll_info.get('options', [])]
+            is_new_poll = (
+                not prev_poll
+                or prev_poll.get('question') != poll_info.get('question')
+                or prev_opts != curr_opts
+                or (prev_poll.get('status') != 'voting' and poll_info.get('status') == 'voting')
+                or (instance_key is not None and instance_key != state._last_poll_instance_key and prev_poll.get('status') != 'voting')
+            )
+            just_published = (
+                bool(prev_poll)
+                and prev_poll.get('status') == 'voting'
+                and poll_info.get('status') != 'voting'
+            )
+            if instance_key is not None:
+                state._last_poll_instance_key = instance_key
+            if is_new_poll or just_published:
+                state.poll_dismissed = False
+                state.poll_force_visible = False
+                state.poll_nonce += 1
             state.last_active_poll = poll_info
             state.poll_data = poll_info
-            if prev_poll != poll_info:
+            if prev_poll != poll_info or is_new_poll or just_published:
                 events_hub.notify("poll", "status")
         else:
             # Se não há enquete aberta agora, mas havia uma em votação que acabou de fechar:
@@ -1939,6 +2007,8 @@ async def extract_rnp_poll(target_frame):
                 state.last_active_poll['published_at'] = time.time()
                 state.poll_data = state.last_active_poll
                 state.published_poll_timestamp = time.time()
+                state.poll_dismissed = False
+                state.poll_nonce += 1
                 state.last_active_poll = None
                 events_hub.notify("poll", "status")
     except Exception:
@@ -2627,6 +2697,7 @@ def _status_payload() -> dict:
         "screenshare_active": state.screenshare_active,
         "presentation_mode": state.presentation_mode,
         "has_presentation": state.latest_presentation_frame is not None,
+        "presentation_seq": state.presentation_seq,
         "pcm_listeners": len(state.pcm_clients),
         "chat_messages": state.chat_messages,
         "chat_messages_count": len(state.chat_messages),

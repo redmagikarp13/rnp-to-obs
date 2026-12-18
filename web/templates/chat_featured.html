@@ -193,6 +193,7 @@
         const overrideStyle = "__TPL_STYLE__";
         let currentSig = '';
         let isVisible = false;
+        let hideTimer = null;
 
         function escHtml(s) {
             return String(s == null ? '' : s)
@@ -252,13 +253,18 @@
 
                 if (!feat || !feat.text) {
                     if (isVisible) {
+                        if (hideTimer) {
+                            clearTimeout(hideTimer);
+                            hideTimer = null;
+                        }
                         const el = container.querySelector('.featured-card');
                         if (el) {
                             el.classList.add('is-exiting');
-                            setTimeout(() => {
+                            hideTimer = setTimeout(() => {
                                 container.innerHTML = '';
                                 isVisible = false;
                                 currentSig = '';
+                                hideTimer = null;
                             }, 280);
                         } else {
                             container.innerHTML = '';
@@ -271,6 +277,10 @@
 
                 const sig = (feat.id || '') + '_' + feat.user + '_' + feat.text + '_' + (feat.avatar || '') + '_' + showAvatars + '::' + theme;
                 if (sig !== currentSig) {
+                    if (hideTimer) {
+                        clearTimeout(hideTimer);
+                        hideTimer = null;
+                    }
                     currentSig = sig;
                     const isYt = (feat.source === 'youtube');
                     const initial = escHtml(feat.user ? feat.user.charAt(0).toUpperCase() : '?');

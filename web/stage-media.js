@@ -21,8 +21,9 @@
     }
 
     class RnpStageMedia {
-        constructor(container) {
+        constructor(container, opts = {}) {
             this.container = container;
+            this.onChange = typeof opts.onChange === 'function' ? opts.onChange : null;
             this.entries = new Map();
             this.sources = new Map();
             this.youtube = null;
@@ -45,8 +46,12 @@
                     const data = await response.json();
                     if (this.closed) return;
                     this.youtube = data.youtube || null;
-                    this.sources = new Map(data.sources.filter(s => s.kind === 'video').map(s => [s.id, s]));
+                    const nextSources = new Map(data.sources.filter(s => s.kind === 'video').map(s => [s.id, s]));
+                    const changed = nextSources.size !== this.sources.size ||
+                        [...nextSources].some(([id, src]) => this.sources.get(id)?.track_id !== src.track_id);
+                    this.sources = nextSources;
                     this.reconcile();
+                    if (changed && typeof this.onChange === 'function') this.onChange(this.sources);
                 }).catch(() => {
                     for (const entry of this.entries.values()) {
                         if (!entry.pc) this.status(entry, 'Aguardando a mídia da sala…');
